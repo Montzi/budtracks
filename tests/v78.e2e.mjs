@@ -132,23 +132,26 @@ const TX78 = () => [T('pay', PAY, 'ACME PAYROLL', -2000), T('mus', addD(TODAY, -
   await page.addInitScript(SPEAK); await page.reload(); await page.waitForSelector('.ov-bills');
   await step('an edit plays key taps and Bud says his line, in one voice', async () => {
     await page.locator('.ov-bills [data-action="toggle"]').first().click();
-    await page.waitForFunction(() => window.__said.length === 1);
-    const r = await page.evaluate(() => ({ said: window.__said[0], taps: window.__taps, bubble: document.querySelector('#bud').textContent }));
-    assert.ok(r.taps >= 4, 'key taps ' + r.taps); assert.equal(r.said.voice, 'fred', 'a fixed voice'); assert.ok(r.bubble.includes(r.said.text.trim()), r.said.text + ' / ' + r.bubble);
-    await page.locator('.ov-bills [data-action="toggle"]').first().click(); await page.waitForFunction(() => window.__said.length === 2);
-    assert.equal(await page.evaluate(() => window.__said[1].voice), 'fred', 'same voice again');
+    // v79: Bud plays his recorded clip for the line. If the browser cannot play it, the phone's voice says it instead.
+    await page.waitForFunction(() => window.__clip || window.__said.length === 1);
+    const r = await page.evaluate(() => ({ clip: window.__clip, said: window.__said[0], taps: window.__taps, bubble: document.querySelector('#bud').textContent.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/ +/g, '-') }));
+    assert.ok(r.taps >= 4, 'key taps ' + r.taps);
+    if (r.clip) assert.equal(r.clip, r.bubble, 'the clip matches the bubble');
+    else { assert.equal(r.said.voice, 'fred', 'a fixed voice'); assert.ok(r.bubble.includes(r.said.text.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/ +/g, '-'))); }
+    const ok = await page.evaluate(async b => (await fetch('voice/' + b + '.m4a')).ok, r.bubble); assert.ok(ok, 'clip file is served: ' + r.bubble);
   });
   await step('a sync on its own stays quiet', async () => {
-    const n = await page.evaluate(() => window.__said.length); await page.waitForTimeout(1600);
+    const n = await page.evaluate(() => [window.__said.length, window.__taps]); await page.waitForTimeout(1600);
     await page.evaluate(() => { location.hash = '#bills'; }); await page.waitForTimeout(300);
-    assert.equal(await page.evaluate(() => window.__said.length), n);
+    assert.deepEqual(await page.evaluate(() => [window.__said.length, window.__taps]), n);
   });
   await step('Sounds Off in Settings silences it', async () => {
-    await page.evaluate(() => { location.hash = '#income'; }); await page.click('[data-action="sound"][data-t="off"]');
+    await page.evaluate(() => { location.hash = '#income'; }); await page.click('[data-action="snd-pick"][data-t="off"]');
     await page.evaluate(() => { location.hash = '#overview'; }); await page.waitForSelector('.ov-bills');
-    const n = await page.evaluate(() => window.__said.length);
+    await page.waitForTimeout(800); // a clip from the last tap may still be starting
+    const n = await page.evaluate(() => [window.__said.length, window.__taps]);
     await page.locator('.ov-bills [data-action="toggle"]').first().click(); await page.waitForTimeout(600);
-    assert.equal(await page.evaluate(() => window.__said.length), n);
+    assert.deepEqual(await page.evaluate(() => [window.__said.length, window.__taps]), n);
   });
   await step('no page errors', async () => { assert.deepEqual(errs, []); });
   await ctx.close();

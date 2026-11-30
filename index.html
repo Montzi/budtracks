@@ -3633,7 +3633,7 @@ function viewIncome() {
   <div class="inc-w" style="--o:6">${logosCard()}</div>
   <section class="card appear" style="--o:8"><header class="card-h"><div><h2>Appearance</h2><span class="meta">Auto follows your phone</span></div>${themeSeg()}</header>
     <div class="card-b appear-rail"><div><b>Tabs</b><span class="ar-n">Auto puts them on the side on iPhone Duo's outer display</span></div>${railSeg()}</div>
-    <div class="card-b appear-rail"><div><b>Sounds</b><span class="ar-n">Key taps and Bud's voice when you make a change</span></div><div class="seg rail-seg" role="group" aria-label="Sounds">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => `<button type="button" data-action="sound" data-t="${v}" aria-pressed="${(soundOn() ? 'on' : 'off') === v}">${l}</button>`).join('')}</div></div></section>
+    <div class="card-b appear-rail"><div><b>Sounds</b><span class="ar-n">Key taps and Bud's voice when you make a change</span></div><div class="seg rail-seg" role="group" aria-label="Sounds">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => `<button type="button" data-action="snd-pick" data-t="${v}" aria-pressed="${(soundOn() ? 'on' : 'off') === v}">${l}</button>`).join('')}</div></div></section>
   </div></div>`;
 }
 
@@ -4861,7 +4861,7 @@ function saveAlloc(rest) {
 let AC = null;
 // Cash register "cha-ching": key clunk + drawer slam, then the bell and a coin rattle.
 function chime() {
-  if (state.settings.sound === false) return;
+  if (state.settings.sound === false || !soundOn()) return; // Sounds Off in Appearance silences the register too
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     if (AC.state === 'suspended') AC.resume();
@@ -6837,7 +6837,7 @@ document.addEventListener('click', async e => {
     case 'greet': greetSheet(); break;
     case 'theme': setTheme(a.dataset.t); break;
     case 'rail': try { localStorage.setItem('budtrack.rail', a.dataset.t); } catch (e) {} railCheck(); render(); break;
-    case 'sound': try { localStorage.setItem('budtrack.sound', a.dataset.t); } catch (e) {} render(); if (a.dataset.t === 'on') { keyTaps(); budSpeak('Sounds on.'); } else if (window.speechSynthesis) speechSynthesis.cancel(); break;
+    case 'snd-pick': try { localStorage.setItem('budtrack.sound', a.dataset.t); } catch (e) {} render(); if (a.dataset.t === 'on') { keyTaps(); budSpeak('Sounds on.'); } else if (window.speechSynthesis) speechSynthesis.cancel(); break;
     case 'sv-add': savingsAddSheet(); break;
     case 'sv-on': state.savings.on = true; commit('Savings on'); accountSheet(true); break;
     case 'sv-off': state.savings.on = false; commit('Savings hidden. Your entries are kept.'); accountSheet(true); break;
@@ -7099,9 +7099,11 @@ const BUD_LINES = ['Working on it', 'Updating…', 'On it!', 'Consider it done.'
 // Settings, Appearance, Sounds turns both off. Stored in budtrack.sound.
 const soundOn = () => { try { return localStorage.getItem('budtrack.sound') !== 'off'; } catch (e) { return true; } };
 let AUD = null;
+let CLIPWARM = false;
 function keyTaps() {
   try {
     AUD = AUD || new (window.AudioContext || window.webkitAudioContext)(); if (AUD.state === 'suspended') AUD.resume();
+    if (!CLIPWARM) { CLIPWARM = true; VOICE_CLIPS.forEach(c => clipLoad(c).catch(() => {})); } // fetch Bud's clips once, after the first sound
     const now = AUD.currentTime, len = Math.floor(AUD.sampleRate * 0.03), buf = AUD.createBuffer(1, len, AUD.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6); // a sharp click that dies fast
     [0, 0.07, 0.13, 0.22].forEach((t, i) => {
@@ -7123,7 +7125,30 @@ function budVoice() {
   }
   return v;
 }
+// Bud's recorded voice: one clip per line in voice/, made once on a Mac with one voice, so he sounds the same on every phone.
+// File name = the line in lower case, letters and digits only, spaces as dashes. A line with no clip falls back to the phone's voice.
+const VOICE_CLIPS = new Set(['all-set', 'another-one-done', 'books-updated', 'consider-it-done', 'done-and-done', 'done', 'easy', 'got-it', 'handled', 'keeping-you-on-track', 'lets-go', 'locked-in', 'looking-good',
+  'money-moves', 'nailed-it', 'nice-done', 'nice-move', 'noted', 'on-it', 'on-the-books', 'saved', 'smart-move', 'sounds-on', 'tracking-it', 'updating', 'working-on-it']);
+const voiceSlug = t => String(t).toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/ +/g, '-');
+const CLIPBUF = {};
+function clipLoad(slug) {
+  if (!CLIPBUF[slug]) CLIPBUF[slug] = fetch('voice/' + slug + '.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+    .then(b => new Promise((ok, no) => AUD.decodeAudioData(b, ok, no))).catch(e => { delete CLIPBUF[slug]; throw e; });
+  return CLIPBUF[slug];
+}
 function budSpeak(text) {
+  const slug = voiceSlug(text);
+  if (VOICE_CLIPS.has(slug)) {
+    try {
+      AUD = AUD || new (window.AudioContext || window.webkitAudioContext)(); if (AUD.state === 'suspended') AUD.resume();
+      clipLoad(slug).then(buf => { const s = AUD.createBufferSource(), g = AUD.createGain(); s.buffer = buf; g.gain.value = 0.95; s.connect(g).connect(AUD.destination); s.start(); window.__clip = slug; })
+        .catch(() => budSay2(text));
+      return;
+    } catch (e) {}
+  }
+  budSay2(text);
+}
+function budSay2(text) {
   try {
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     const u = new SpeechSynthesisUtterance(String(text).replace(/…/g, '')), v = budVoice();

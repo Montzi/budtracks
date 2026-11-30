@@ -24,6 +24,7 @@ jobs:
           mkdir _site
           cp index.html manifest.webmanifest sw.js _site/
           cp -r icons _site/
+          cp -r voice _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

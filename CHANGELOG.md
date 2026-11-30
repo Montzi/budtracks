@@ -2,6 +2,9 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v79
+- Bud speaks with a recorded voice, the same on every phone. Sounds Off also silences the cha-ching. The cha-ching checkbox works again.
+
 ## v78
 - Edits play a short key tap sound and Bud says his line out loud, always in the same voice. More lines. Settings, Appearance, Sounds turns it off.
 - Transactions lists scheduled bills and plans the app counts as paid, on their date, with a Pending label. Confirm it, or a matched bank line replaces it.
