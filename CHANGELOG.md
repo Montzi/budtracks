@@ -2,6 +2,9 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v81
+- Adding spending shows what that category has spent this pay cycle, with the budget and what is left after this entry. A button shows this month instead.
+
 ## v80
 - Match lists entries you added or scanned, same amount first. Picking one links them.
 - Match shows one month with arrows. Tap the month to see 3 months back and 3 ahead.

@@ -1161,6 +1161,12 @@ html.rail .bud.float { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .pk-sum b { overflow-wrap: anywhere; min-width: 0; }
 .pk-sum small { display: block; font-size: 12.5px; color: var(--ink-3); font-weight: 400; }
 .pk-sum .amt { font-family: var(--mono); font-size: 15px; white-space: nowrap; }
+.cat-so { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: -4px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; color: var(--ink-2); }
+.cat-so[hidden] { display: none; }
+.cat-so b { color: var(--ink); font-family: var(--mono); }
+.cat-so .over, .cso-after.over { color: var(--crit); font-weight: 600; }
+.cso-t { display: grid; gap: 2px; }
+.cso-after { font-size: 13px; }
 .pk-mnav { display: flex; align-items: center; gap: 8px; }
 .pk-arr { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; }
 .pk-arr:disabled { opacity: .3; cursor: default; }
@@ -4241,8 +4247,40 @@ function openForm(type, id, extra) {
     }
   }
   addIconChooser($('#form')); addUnderField($('#form'));
-  if (type === 'extra') { const bt = txf ? txnOf(txf) : item.bank ? txnOf(item.bank) : null; addLogoField($('#form'), bt ? cleanMerchant(bt) : item.desc); }
+  if (type === 'extra') { const bt = txf ? txnOf(txf) : item.bank ? txnOf(item.bank) : null; addLogoField($('#form'), bt ? cleanMerchant(bt) : item.desc); addCatSpent($('#form'), isNew); }
   setTimeout(() => { const first = $('#form input[type="text"]'); if (first && isNew && window.matchMedia('(min-width:700px)').matches) first.focus(); }, 50);
+}
+// Under the category in the spending form: what that category has spent so far this pay cycle, or this month.
+// A category with a budget, like Gas or Groceries, shows the budget and what is left, and what would be left after this entry.
+let CATSO_MONTH = false;
+function catSpent(cat, month) {
+  const view = state.settings.view, rv = BT.periodRange(state, view, 0, TODAY), r = month && view !== 'monthly' ? BT.periodRange(state, 'monthly', 0, TODAY) : rv;
+  const items = BT.summary(state, r, TODAY).items.filter(x => chartLeaf(x) === cat);
+  const spent = BT.round2(items.reduce((a, x) => a + (x.kind === 'spend' ? (x.spent || 0) : BT.paidOf(x)), 0));
+  const bud = month ? null : items.find(x => x.kind === 'spend' && x.on);
+  return { spent, bud, r, month: r !== rv };
+}
+function catSpentHTML(form, isNew) {
+  const cat = form.elements.category && form.elements.category.value; if (!cat) return '';
+  const c = catSpent(cat, CATSO_MONTH), amt = BT.round2(parseFloat(form.elements.amount && form.elements.amount.value) || 0);
+  const when = c.month ? 'in ' + BT.parse(c.r.start).toLocaleString('en-US', { month: 'long' }) : 'this pay cycle';
+  let line = `<span><b>${fmt(c.spent)}</b> spent on ${esc(cat)} ${when}</span>`;
+  if (c.bud) {
+    const left = BT.round2(c.bud.budget - c.spent), after = BT.round2(left - (isNew ? amt : 0));
+    line = `<span><b>${fmt(c.spent)}</b> of ${fmt(c.bud.budget)} ${esc(c.bud.name)} budget spent ${when} · ${left >= 0 ? fmt(left) + ' left' : `<span class="over">${fmt(-left)} over</span>`}</span>`
+      + (isNew && amt > 0 ? `<span class="cso-after${after < 0 ? ' over' : ''}">After this: ${after >= 0 ? fmt(after) + ' left' : fmt(-after) + ' over budget'}</span>` : '');
+  } else if (isNew && amt > 0) line += `<span class="cso-after">After this: ${fmt(BT.round2(c.spent + amt))}</span>`;
+  const sw = state.settings.view === 'monthly' ? '' : `<button type="button" class="linkbtn" data-action="cso-month">${CATSO_MONTH ? 'Show this pay cycle' : 'Show this month'}</button>`;
+  return `<span class="cso-t">${line}</span>${sw}`;
+}
+function addCatSpent(form, isNew) {
+  if (!form || !form.elements.category) return;
+  const at = (form.elements.newcat && form.elements.newcat.closest('label')) || form.elements.category.closest('label'); if (!at) return;
+  at.insertAdjacentHTML('afterend', '<div class="cat-so" id="catso" aria-live="polite"></div>');
+  const box = $('#catso'), upd = () => { const h = catSpentHTML(form, isNew); box.innerHTML = h; box.hidden = !h; };
+  form.elements.category.addEventListener('change', upd); if (form.elements.amount) form.elements.amount.addEventListener('input', upd);
+  box.addEventListener('click', e => { if (e.target.closest('[data-action="cso-month"]')) { e.preventDefault(); e.stopPropagation(); CATSO_MONTH = !CATSO_MONTH; upd(); } });
+  upd();
 }
 function readForm(form, type) {
   const o = {}, err = (f, m) => { $('#ferr').textContent = m; const el = form.elements[f.k]; if (el) el.focus(); return null; };

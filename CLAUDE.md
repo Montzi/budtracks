@@ -3,7 +3,7 @@
 Working rules for anyone (or any Claude session) changing this repo. Keep this file current after every release.
 
 ## Status (2026-11-26)
-- Live release: `budtracks-v80` on https://montzi.github.io/budtracks/
+- Live release: `budtracks-v81` on https://montzi.github.io/budtracks/
 - Worker `budtracks-worker` live on Cloudflare, Plaid **production**.
 - AI: Claude Haiku 5.5 default, Gemini 3.8 Flash optional. Both keys work.
 - Nothing pending.
@@ -78,6 +78,7 @@ Aim: a small change ships in 5 to 8 minutes. The user checks it on the phone and
 - Scheduled payments in Transactions: `schedPays()` lists paid bills, cards and plans from the last 45 days with no `occ.txn` and no entry with `billKey`. `schedRow` shows them among bank lines on their date with Pending. `sch-ok` sets `occ.ok`: the row stays, labeled Confirmed. A matched bank line replaces it.
 - Auto-matched news: the sync collects `autoIds` into `state.bank.lastAuto`. The toast and Bud's bubble get a Review button, action `tx-auto`, that sets `TXUI.filter = 'auto'` with `autoHeadHTML`. `tx-auto-ok` clears the list. `toast(msg, undo, {act})` and `budSay(text, ms, act)` take one action button.
 - Sounds: `commit` plays `keyTaps()` (Web Audio clicks) and `budSpeak(line)` (speech synthesis) when a tap or key press came in the last 1.5 s (`LASTTAP`). Bud's voice is recorded clips in `voice/<slug>.m4a`, made once on the Mac with `say -v "Evan (Enhanced)"`. `budSpeak` plays the clip through Web Audio; `VOICE_CLIPS` lists them; `voiceSlug` is the line in lower case, letters and digits, spaces as dashes. A new line needs a new clip, or it falls back to `budSay2` (speech synthesis, voice from `budVoice()` stored in `budtrack.voice`). `pages.yml` publishes `voice/`. Settings, Appearance, Sounds (action `snd-pick`) sets `budtrack.sound` and also silences the register `chime()`. The bubble says the same `budLine()`. Tests stub both in an init script.
+- Category spending in the spending form: `addCatSpent` puts `#catso` under the category. `catSpent(cat, month)` sums this pay cycle or this month with `chartLeaf`, budgets by `spent`. A budget shows spent of budget, left, and After this for a new entry. `cso-month` toggles `CATSO_MONTH`; the box handles its own click.
 - Range control: `.tx-rg1` one button on phones, `.seg` in landscape. Tests click `[data-action="tx-range"][data-r="month"]:visible`.
 - iPhone Duo side tabs: `railCheck()` reads `#railprobe`'s env(safe-area-inset-left/right). Portrait with 24 px or more reserved sets `html.rail`. The Tabs setting in Appearance is `budtrack.rail` in localStorage: auto, side or bottom, per phone. Tests fake the column by padding `#railprobe`. The column ends with `.tab-set`, a Settings button shown only there, action `go-settings`. Icons are bottom-aligned, 50 px with 25 px glyphs, 2 px apart, inside a rounded pill on `.tabs-in`. `SETLIT` lights `.tab-set` instead of Income after a Settings tap; a tap on any tab clears it. `.tab-add` is a circled + glyph, 26 px, 1.7 stroke, in a 52 px frosted circle with the pill's background, border and shadow, 12 px above the pill, action `add` type `extra`.
 - Side column pin: `railPin()` runs on scroll. If iOS lets `.tabs` scroll away, it measures the real top and translates it back. `tests/v69.e2e.mjs` fakes the bug with `position: absolute`.
