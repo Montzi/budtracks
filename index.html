@@ -6382,12 +6382,13 @@ function txPanel(t, st) {
   if (TXUI.mode === 'in') return `<div class="tx-p"><div class="h">Count this money in as</div><div class="chips"><button class="chip" data-action="tx-paycheck" data-id="${id}">Paycheck</button><button class="chip" data-action="tx-refund" data-id="${id}">Refund or transfer</button></div><div class="bx-a"><button class="btn sm" data-action="tx-back" data-id="${id}">Back</button></div></div>`;
   const b = (a, l, p) => `<button class="btn sm${p ? ' primary' : ''}" data-action="${a}" data-id="${id}">${l}</button>`;
   let acts = '', note = '';
+  const mp = isPlanLine(t) ? b('tx-mplan', 'Match with plan', 1) : ''; // Klarna, Afterpay, PayPal lines lead with their plan
   if (k === 'spend') acts = b('tx-cats', 'Category') + b('tx-match', 'Match') + b('tx-edit', 'Edit') + b('tx-undo', 'Undo');
   else if (k === 'dupe') { acts = b('tx-undo', 'Undo'); note = esc(dupeNote(t, st.r)); }
   else if (k === 'match' || k === 'income' || k === 'transfer') { acts = ((k === 'match' || k === 'transfer') && !money ? b('tx-match', 'Match') : '') + b('tx-undo', 'Undo'); note = esc(st.r.what || ''); }
-  else if (k === 'ignored') acts = (money ? b('tx-in', 'Accept', 1) : b('tx-cats', 'Accept', 1) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-undo', 'Undo');
-  else if (k === 'none') acts = money ? b('tx-in', 'Accept', 1) : b('tx-cats', 'Accept', 1) + b('tx-match', 'Match') + b('tx-edit', 'Edit');
-  else acts = (money ? b('tx-in', 'Accept', 1) : b('tx-cats', 'Accept', 1) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-ignore', 'Skip');
+  else if (k === 'ignored') acts = (money ? b('tx-in', 'Accept', 1) : mp + b('tx-cats', 'Accept', !mp) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-undo', 'Undo');
+  else if (k === 'none') acts = money ? b('tx-in', 'Accept', 1) : mp + b('tx-cats', 'Accept', !mp) + b('tx-match', 'Match') + b('tx-edit', 'Edit');
+  else acts = (money ? b('tx-in', 'Accept', 1) : mp + b('tx-cats', 'Accept', !mp) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-ignore', 'Skip');
   if (svOk(t, st, s) && !(k === 'transfer' && st.r && st.r.sv) && k !== 'dupe') acts += b('tx-sv', 'To savings');
   acts += b('tx-name', 'Rename') + b('tx-note', noteOfTxn(t) ? 'Edit note' : 'Add note');
   const sm = k === 'review' || k === 'none' ? shotSuggest(t) : null;
@@ -6468,6 +6469,23 @@ function txRequeue(t, from) {
   BT.classifyBatch(state, [t], TODAY).forEach(n => state.bank.inbox.push(n));
 }
 // Applies one decision to one transaction through the same applyOne the review list uses.
+// Once, on the first open of v83: Klarna, Afterpay and PayPal lines marked Skipped that fit exactly one plan's payment
+// (same amount, within 5 days) are matched to it. They join the "matched for you" list so the user can check or undo them.
+function planRescue() {
+  if (!state.settings || state.settings.planRescue || !(state.plans || []).length) return 0;
+  state.settings.planRescue = 1; const done = [];
+  Object.values(state.bank.txns || {}).filter(t => t && t.date).sort((a, b) => a.date < b.date ? -1 : 1).forEach(t => {
+    const r = state.bank.seen[t.id]; if (!r || r.res !== 'skip' || r.what === 'Hidden' || !isPlanLine(t)) return;
+    const c = BT.matchPlanPayments(state, t, TODAY, 5); if (!c.length || new Set(c.map(x => x.planId)).size !== 1) return;
+    const k = c[0];
+    absorbChange(state, () => revertSeen(t.id), 'Bank sync'); const e = txPull(t.id); let ok = false;
+    absorbChange(state, () => { ok = applyOne({ txn: t, kind: 'plan', cands: [], pick: null, category: '', confidence: 'high', source: '' }, { kind: 'plan', pick: { key: k.key, provider: k.provider, merchant: k.merchant, n: k.n, total: k.total, date: k.date } }, true); }, 'Bank sync');
+    if (ok) done.push(t.id); else txRequeue(t, e.from);
+  });
+  if (done.length) state.bank.lastAuto = [...new Set((state.bank.lastAuto || []).concat(done))];
+  try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {}
+  return done.length;
+}
 function txDo(id, ch, quietMsg, silent) {
   const e = txPull(id), t = e.t; if (!t) return false;
   const s = { txn: t, kind: ch.kind || 'spend', cands: [], pick: null, category: e.s && e.s.kind === 'spend' && e.s.category ? e.s.category : BT.guessCategory(state, t).category, confidence: 'low', source: '' };
@@ -6566,6 +6584,19 @@ function pkMonthHTML(t, q, hay) {
   return mine + (all.length ? `<div class="pk-sec">Due in ${MON[+PICK.month.slice(5) - 1]} ${PICK.month.slice(0, 4)}</div><div class="pk-grp">${all.map(x => pkOpt(x, t)).join('')}</div>`
     : mine ? '' : `<p class="note" style="margin-top:14px">${q ? 'Nothing that month matches that search.' : 'Nothing was due that month.'}</p>`);
 }
+// Match with plan: every payment of that provider's plans from 3 months back to 3 ahead that no other line has. Same amount first, then nearest date.
+const isPlanLine = t => !!t && t.amount > 0 && BT.PLAN_RX.test(t.desc || '') && (state.plans || []).length > 0;
+function planPickHTML(t, q, hay) {
+  const occ = state.occ || {}, amt = Math.abs(t.amount), prov = PICK.plans.toLowerCase();
+  const l = BT.occurrences(state, { start: BT.addDays(t.date, -92), end: BT.addDays(t.date, 93), view: state.settings.view }, TODAY, true, true)
+    .filter(x => x.kind === 'plan' && (prov === 'all' || String(x.provider || '').toLowerCase() === prov) && !(occ[x.key] && occ[x.key].txn && occ[x.key].txn !== t.id) && (!q || hay(x).includes(q)))
+    .map(x => ({ x, same: Math.abs(BT.round2(x.amount - amt)) < 0.005, dd: Math.abs(BT.diffDays(x.due, t.date)) })).sort((a, b) => (b.same - a.same) || (a.dd - b.dd));
+  l.forEach(r => SEL.set(r.x.key, r.x));
+  const name = prov === 'all' ? 'plan' : esc(PICK.plans);
+  const sw = `<p class="note" style="margin:10px 0 0">${prov === 'all' ? '' : `Showing ${name} payments only. `}<button type="button" class="linkbtn" data-action="pk-allpicks">Show everything</button></p>`;
+  return sw + (l.length ? `<div class="pk-sec">${prov === 'all' ? 'Plan payments' : name + ' payments'}</div><div class="pk-grp">${l.map(r => pkOpt(r.x, t)).join('')}</div>`
+    : `<p class="note" style="margin-top:14px">No ${name} payment around this date is waiting for a bank line.</p>`);
+}
 // Entries you added with + or from a screenshot, not yet tied to a bank line. Same amount first, then nearest date.
 // In a month view, only that month's entries. Picking one links this bank line to it, like the Link suggestion does.
 function mineSec(t, q, month) {
@@ -6583,6 +6614,7 @@ function pkListHTML() {
   const t = txnOf(PICK.id); if (!t) return '';
   const q = PICK.q.trim().toLowerCase();
   const hay = x => [x.name, x.note, kindText(x), x.category, fmt(x.amount), x.amount.toFixed(2)].join(' ').toLowerCase();
+  if (PICK.plans && !PICK.month) return planPickHTML(t, q, hay);
   if (PICK.month) return pkMonthHTML(t, q, hay);
   // Earlier = the previous pay cycles (3, plus 3 more for each "Show older"), paid and assumed-paid items included (for late bank lines).
   const { best, same, near, up, earlier, budgets, more, cycles } = BT.pickSections(state, t, TODAY, { paid: PICK.paid, suggested: suggestedKey(t), cycles: PICK.cycles, match: x => !q || hay(x).includes(q) });
@@ -6633,9 +6665,9 @@ function spUnmatch(sid) {
   const name = sp.billName; delete sp.billKey; delete sp.billName; delete sp.billMarked;
   closeSheet(); commit('No longer matched to ' + (name || 'the bill'));
 }
-function txMatchSheet(id) {
+function txMatchSheet(id, plans) {
   const t = txnOf(id); if (!t) return;
-  PICK = { id, q: '', paid: false, conf: null, cycles: 3, month: '' }; pickerSheet();
+  PICK = { id, q: '', paid: false, conf: null, cycles: 3, month: '', plans: plans || '' }; pickerSheet();
 }
 function pickerSheet() {
   const t = txnOf(PICK.id); if (!t) return;
@@ -6715,6 +6747,7 @@ function likelyAct(act, a) {
     case 'likely-other': likelyTxnSheet(key); break;
     case 'lk-pick': { const t = txnOf(a.dataset.id), x = SEL.get(key); if (!t || !x) break; pickItem(t.id, key, 'lk'); break; }
     case 'pk-pick': pickItem(PICK.id, key, 'pk'); break;
+    case 'pk-allpicks': PICK.plans = ''; pickerSheet(); break;
     case 'pk-mopen': PICK.open = !PICK.open; pickerSheet(); break;
     case 'pk-month': PICK.month = a.dataset.m || ''; PICK.open = false; pickerSheet(); { const l = $('#pklist'); if (l) l.scrollTop = 0; } break;
     case 'pk-older': { PICK.cycles += 3; const l = $('#pklist'), top = l ? l.scrollTop : 0; pickerSheet(); { const n = $('#pklist'); if (n) n.scrollTop = top; } break; }
@@ -6729,6 +6762,24 @@ function txEdit(id) {
   if (st.k === 'spend' && st.r.spendId) { openForm('extra', st.r.spendId); return; }
   const cats = allCats(), s = inboxOf(id), g = BT.guessCategory(state, t), c = s && s.kind === 'spend' && s.category ? s.category : g.category;
   openForm('extra', null, { tx: id, prefill: { category: cats.includes(c) ? c : cats.includes('Other') ? 'Other' : cats[0], desc: cleanMerchant(t), amount: Math.abs(t.amount), date: t.date, via: acctVia(t), note: noteOfTxn(t) } });
+}
+function rowKeeper(a) {
+  const row = a.closest('.tx'), id = row && row.dataset.id; if (!id) return null;
+  const sel = `.tx[data-id="${CSS.escape(id)}"]`, before = row.getBoundingClientRect().top, y = scrollY;
+  // iPhone can jump to the top after the list is rebuilt: when the tapped button disappears, focus falls to the page.
+  // So the row is put back now, once more on the next frame, and focus goes to the row's own button without scrolling.
+  let goal = null;
+  const fix = () => {
+    const r = document.querySelector(sel); if (!r) return;
+    if (goal == null) {
+      if (Math.abs(scrollY - y) > 0.5) scrollTo(0, y);
+      const d = r.getBoundingClientRect().top - before; if (Math.abs(d) > 0.5) scrollTo(0, scrollY + d);
+      const b = r.getBoundingClientRect(), room = innerHeight - 12; // show the options: move up only as far as the row's top allows
+      if (b.bottom > room && b.top > 70) scrollTo(0, scrollY + Math.min(b.bottom - room, b.top - 70));
+      goal = scrollY; const btn = r.querySelector('.tx-main'); if (btn && document.activeElement !== btn && !r.contains(document.activeElement)) btn.focus({ preventScroll: true });
+    } else if (Math.abs(scrollY - goal) > 0.5) scrollTo(0, goal);
+  };
+  return () => { fix(); requestAnimationFrame(fix); setTimeout(fix, 120); };
 }
 function txAct(act, a) {
   const id = a.dataset.id;
@@ -6755,6 +6806,7 @@ function txAct(act, a) {
     case 'tx-cat': { const st = txnOf(id) && txStatus(txnOf(id)); if (st && st.k === 'spend') txSetCat(id, a.dataset.cat); else txDo(id, { kind: 'spend', category: a.dataset.cat }); break; }
     case 'tx-sugg': { const s = inboxOf(id); if (!s || !s.pick) break; if (s.parts && s.parts.length > 1) { applySuggestion(s, {}, true); TXUI.mode = ''; render(); } else txDo(id, { kind: s.kind, pick: s.pick }); break; }
     case 'tx-match': txMatchSheet(id); break;
+    case 'tx-mplan': { const t = txnOf(id); txMatchSheet(id, t ? BT.planProvider(t.desc) || 'all' : 'all'); break; }
     case 'tx-edit': txEdit(id); break;
     case 'tx-ignore': txDo(id, { kind: 'ignore' }); break;
     case 'tx-undo': txUndo(id); break;
@@ -7047,7 +7099,11 @@ document.addEventListener('click', async e => {
     case 'shot-add': scanAdd(); break;
     case 'shot-cancel': SCANUI = scanFresh(); closeSheet(); break;
     case 'ix-open': case 'ix-accept': case 'ix-change': case 'ix-pick': case 'ix-cat': case 'ix-cats': case 'ix-new': case 'ix-match': case 'ix-edit': case 'ix-skip': case 'ix-all': case 'ix-undo': inboxAct(act, a); break;
-    case 'tx-name': case 'tx-name-save': case 'tx-name-reset': case 'tx-note': case 'tx-note-save': case 'tx-review': case 'tx-filter': case 'tx-more': case 'tx-open': case 'tx-back': case 'tx-cats': case 'tx-in': case 'tx-cat': case 'tx-sugg': case 'tx-match': case 'tx-edit': case 'tx-ignore': case 'tx-undo': case 'tx-refund': case 'tx-paycheck': case 'tx-sv': txAct(act, a); break;
+    case 'tx-name': case 'tx-name-save': case 'tx-name-reset': case 'tx-note': case 'tx-note-save': case 'tx-review': case 'tx-filter': case 'tx-more': case 'tx-open': case 'tx-back': case 'tx-cats': case 'tx-in': case 'tx-cat': case 'tx-sugg': case 'tx-match': case 'tx-edit': case 'tx-ignore': case 'tx-undo': case 'tx-refund': case 'tx-paycheck': case 'tx-sv': case 'tx-mplan': {
+      // The row you work in stays where it is on screen, and its options stay in view. tx-open and the list filters handle their own place.
+      const keep = ['tx-open', 'tx-filter', 'tx-review', 'tx-more'].includes(act) ? null : rowKeeper(a);
+      txAct(act, a); if (keep) keep(); break;
+    }
     case 'pc-out': payPartOut(a.dataset.id); break;
     case 'pc-edit': INCUI.edit = a.dataset.date; render(); setTimeout(() => { const f = $('#pcamt'); if (f) { f.focus(); f.select(); } }, 30); break;
     case 'pc-cancel': INCUI.edit = null; render(); break;
@@ -7060,7 +7116,7 @@ document.addEventListener('click', async e => {
       commit('Paycheck total saved · ' + fmt(v)); break;
     }
     case 'pay-hand': HEROUI.hand = true; render(); setTimeout(() => { const f = $('#payamt'); if (f) f.focus(); }, 30); break;
-    case 'likely-open': case 'likely-first': case 'likely-yes': case 'likely-no': case 'likely-other': case 'lk-pick': case 'pk-pick': case 'pk-paid': case 'pk-month': case 'pk-mopen': case 'pk-older': case 'cf-yes': case 'cf-back': case 'toast-undo': likelyAct(act, a); break;
+    case 'likely-open': case 'likely-first': case 'likely-yes': case 'likely-no': case 'likely-other': case 'lk-pick': case 'pk-pick': case 'pk-paid': case 'pk-month': case 'pk-mopen': case 'pk-allpicks': case 'pk-older': case 'cf-yes': case 'cf-back': case 'toast-undo': likelyAct(act, a); break;
     case 'toast-x': { const t = $('#toast'); if (t.dataset.pin === '1') toast.pin = null; toastDone(); break; }
     case 'hx-open': case 'hx-add': case 'hx-hide': case 'hx-undo': historyAct(act, a); break;
     case 'bank-read': case 'bank-ok': case 'bank-new': case 'bank-back': case 'bank-skip': case 'bank-pick': bankAct(act, a); break;
@@ -7642,6 +7698,7 @@ window.addEventListener('hashchange', () => { scrTab(); closePeriod(false); rend
 // Tapping the tab you are already on has no hash change: Bud still says its name and the page returns to the top.
 document.addEventListener('click', e => { const a = e.target.closest('.tabs a'); if (a && a.getAttribute('href') === '#' + currentTab()) { window.scrollTo(0, 0); requestAnimationFrame(() => budSay(TABNAME[currentTab()], 10000)); } });
 render(); railCheck();
+{ let n = 0; try { n = planRescue(); } catch (e) {} if (n) { render(); toast(`Matched ${plural(n, 'skipped plan payment')} to your plans`, null, { sticky: true, act: { label: 'Review', action: 'tx-auto' } }); } }
 const bankBoot = () => { bankOAuthResume(); bankAutoSync(); sendSnapshot().catch(() => {}); };
 connect().then(bankBoot, bankBoot);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') bankAutoSync(); });

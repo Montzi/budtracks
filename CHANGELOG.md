@@ -2,6 +2,11 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v83
+- Accept, Match and every other button in a transaction keep it in place, with its options in view.
+- Klarna, Afterpay and PayPal lines have Match with plan, listing that provider's payments.
+- Skipped plan payments that fit a scheduled plan payment are matched once, with a Review button.
+
 ## v82
 - Transactions search finds categories, amounts, banks, notes and your own entries of any date.
 - Key taps sound like a mechanical keyboard. Sounds wake on your tap, so iPhone plays them after saves that take a moment.
