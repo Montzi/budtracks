@@ -2,6 +2,10 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v84
+- A subscription can also show under another category, like a car wash under Transportation. It is added there, marked From Subscriptions, and counted once in totals.
+- Key taps use your recorded keyboard sound, trimmed to half a second.
+
 ## v83
 - Accept, Match and every other button in a transaction keep it in place, with its options in view.
 - Klarna, Afterpay and PayPal lines have Match with plan, listing that provider's payments.

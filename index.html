@@ -1167,6 +1167,10 @@ html.rail .bud.float { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .cat-so .over, .cso-after.over { color: var(--crit); font-weight: 600; }
 .cso-t { display: grid; gap: 2px; }
 .cso-after { font-size: 13px; }
+.form .fld[hidden] { display: none; }
+.from-sub { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-3); white-space: nowrap; }
+.lg-note { margin: 10px 0 0; font-size: 12px; }
+.lg-only .lc { font-weight: 600; }
 .pk-mnav { display: flex; align-items: center; gap: 8px; }
 .pk-arr { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; }
 .pk-arr:disabled { opacity: .3; cursor: default; }
@@ -3292,7 +3296,7 @@ function viewOverview() {
   </section>
     <section class="card ov-donut"><header class="card-h"><h2>${chartTitle}</h2><span class="meta">${fmt(chartTotal)}</span></header>
       ${view === 'monthly' ? '' : `<div class="ch-range"><div class="seg" role="group" aria-label="Chart period"><button type="button" data-action="chart-range" data-r="cycle" aria-pressed="${!chartMonth}">${view === 'weekly' ? 'Week' : 'Cycle'}</button><button type="button" data-action="chart-range" data-r="month" aria-pressed="${chartMonth}">Month</button></div></div>`}
-      <div class="card-b">${groups.length ? `<div class="donut-wrap">${donut(groups, chartTotal)}</div>${catScroller(groups, chartTotal)}${legendHTML(groups, chartTotal)}` : '<div class="empty">No spending yet.</div>'}</div>
+      <div class="card-b">${groups.length ? `<div class="donut-wrap">${donut(groups, chartTotal)}</div>${catScroller(groups, chartTotal)}${legendHTML(groups, chartTotal, subLinks(cs.items))}` : '<div class="empty">No spending yet.</div>'}</div>
     </section>
   <section class="card ov-bills"><header class="card-h"><div><h2>Bills this ${VIEWNAME[view]}</h2><span class="meta">${s.items.length - budgets.length} items · ${fmt(s.due)} left${carried.length ? ` · <span class="warn-t">${carried.length} overdue</span>` : ''}</span></div><button class="icon-btn add-big" data-action="add" data-type="extra" aria-label="Add a spending">${ICON.plus}</button></header>
     ${rowsAll}
@@ -3992,7 +3996,9 @@ function catDetail(cat, mode, grp, par) {
   // A group (grp) or one child of a group (par names the group: Pay later › Other is not the Other category).
   const inCat = x => grp ? chartGroup(x) === cat : chartLeaf(x) === cat && (!par || chartGroup(x) === par);
   const items = BT.summary(state, r, TODAY).items.filter(inCat).sort((a, b) => a.date < b.date ? -1 : 1);
-  const total = BT.round2(items.reduce((a, x) => a + x.amount, 0)), paid = BT.round2(items.reduce((a, x) => a + BT.paidOf(x), 0));
+  const lk = cat === 'Subscriptions' ? [] : subLinks(BT.summary(state, r, TODAY).items).filter(k => grp ? k.group === cat : k.cat === cat && (!par || k.group === par));
+  const lkSum = BT.round2(lk.reduce((a, k) => a + k.value, 0));
+  const total = BT.round2(items.reduce((a, x) => a + x.amount, 0) + lkSum), paid = BT.round2(items.reduce((a, x) => a + BT.paidOf(x), 0) + lk.reduce((a, k) => a + BT.paidOf(k.x), 0));
   const hist = Array.from({ length: 6 }, (_, i) => {
     const rr = month ? BT.periodRange(state, 'monthly', i - 5, rv.start) : BT.periodRange(state, view, offset - 5 + i, TODAY);
     return { r: rr, v: BT.round2(BT.summary(state, rr, TODAY).items.filter(inCat).reduce((a, x) => a + x.amount, 0)) };
@@ -4022,7 +4028,9 @@ function catDetail(cat, mode, grp, par) {
     <div class="mini-bars" style="grid-template-columns:repeat(6,1fr)">${shownHist.map((h, i) => `<div class="mb" data-tip="${esc(rangeLabel(h.r))}\n${fmt(h.v)}"><span class="mbv">${h.v ? fmt0(h.v) : ''}</span><span class="mbb${i === shownHist.length - 1 ? ' cur' : ''}" style="height:${Math.max(2, h.v / max * 70)}px"></span><span class="mbl">${label(h)}</span></div>`).join('')}</div>
     <div class="subhead" style="border:0;padding-left:0;margin-top:12px">Items · ${items.length}</div>
     <ul class="rows" style="padding:0">${items.map(x => `<li class="row"><span class="check-dot${x.paid ? ' on' : ''}" aria-label="${x.paid ? 'Paid' : 'Not paid'}">${x.paid ? ICON.check : ''}</span><div class="daybadge">${md(x.date).split(' ')[1]}</div><div class="main"><div class="nm"><button class="icon-pick sm" data-action="pick-icon" data-cat="${esc(x.name)}" aria-label="Change icon for ${esc(x.name)}">${state.icons[x.name] ? iconSVG(iconFor(state, x.name)) : catIcon(baseCat(x))}</button>${esc(x.name)}</div><div class="sub">${detailSub(x, cat, grp, month)}</div></div><div class="amt">${fmt(x.amount)}</div></li>`).join('') || '<li class="empty">Nothing in this period.</li>'}</ul>${outBox}`;
-  if (!$('#sheet').hidden && mode) $('#sheetBody').innerHTML = html; else openSheet(html);
+  const lkBox = lk.length ? `<div class="subhead" style="border:0;padding-left:0;margin-top:12px">From Subscriptions · ${lk.length}</div><ul class="rows" style="padding:0">${lk.map(k => `<li class="row"><span class="check-dot${k.x.paid ? ' on' : ''}" aria-label="${k.x.paid ? 'Paid' : 'Not paid'}">${k.x.paid ? ICON.check : ''}</span><div class="daybadge">${md(k.x.date).split(' ')[1]}</div><div class="main"><div class="nm">${esc(k.name)}</div><div class="sub">${fromSub()} · ${md(k.x.date)}</div></div><div class="amt">${fmt(k.value)}</div></li>`).join('')}</ul><p class="note">Counted here and in Subscriptions. Totals count it once.</p>` : '';
+  const html2 = lkBox ? html.slice(0, html.length - outBox.length) + lkBox + outBox : html; // after the items, before Billed outside
+  if (!$('#sheet').hidden && mode) $('#sheetBody').innerHTML = html2; else openSheet(html2);
 }
 // One line under an item in the chart detail. Pay later and card payments show provider, "2 of 4", the date and whether it is paid.
 function detailSub(x, cat, grp, month) {
@@ -4043,13 +4051,32 @@ function byCategory(items, r) {
   if (sv > 0) list.push({ label: 'Savings', value: sv, sv: true, color: 'var(--brass)', kids: [{ label: 'Moved to savings', value: sv, sv: true }] });
   return list;
 }
-function legendHTML(groups, total) {
+// A subscription can also show under another category (a car wash under Transportation, a music app under Music).
+// There it is listed and added to that category's sum, marked From Subscriptions. Its money stays in Subscriptions, so totals count it once.
+function subLinks(items) {
+  const out = [];
+  items.forEach(x => {
+    if (x.kind !== 'bill') return;
+    const b = (state.bills || []).find(z => z.id === String(x.key || '').split(':')[1]);
+    if (!b || !b.alsoCat || !isSubBill(b) || b.alsoCat === 'Subscriptions') return;
+    out.push({ x, name: x.name, cat: b.alsoCat, group: chartParent(b.alsoCat), value: BT.round2(x.amount) });
+  });
+  return out;
+}
+const fromSub = () => '<em class="from-sub">From Subscriptions</em>';
+function legendHTML(groups, total, links) {
   const pc = v => Math.round(v / total * 100) + '%';
+  links = links || [];
+  const lkRows = l => l.map(k => `<div class="lg-k lg-ln"><span class="kn">${esc(k.name)} ${fromSub()}</span><span class="lv">${fmt(k.value)}</span><span class="lp"></span></div>`).join('');
+  const lkSum = l => BT.round2(l.reduce((a, k) => a + k.value, 0));
+  const only = [...new Set(links.map(k => k.group))].filter(gname => !groups.some(g => g.label === gname));
   return `<ul class="legend cat-legend">${groups.map((g, gi) => {
-    const open = legendOpen(g.label);
-    return `<li class="lg-g${open ? ' open' : ''}" data-i="${gi}" data-g="${esc(g.label)}"><button class="sw-btn" data-action="lg-toggle" data-g="${esc(g.label)}" aria-expanded="${open}" aria-label="Show items in ${esc(g.label)}"><span class="sw" style="--c:${g.color}"></span><span class="chev" aria-hidden="true">›</span></button>${g.sv ? '' : `<button class="icon-pick sm" data-action="pick-icon" data-cat="${esc(g.label)}" aria-label="Change icon for ${esc(g.label)}">${catIcon(g.label)}</button>`}<button class="lc" data-action="lg-pick" data-i="${gi}" data-g="${esc(g.label)}"${g.sv ? ' data-sv="1"' : ''}>${esc(g.label)}</button><span class="lv">${fmt(g.value)}</span><span class="lp">${pc(g.value)}</span>
-      <div class="lg-kids"${open ? '' : ' hidden'}>${g.kids.map(k => `<div class="lg-k">${g.sv ? `<span class="kn">${esc(k.label)}</span>` : `<button class="kn" data-action="cat-detail" data-cat="${esc(k.label)}" data-g="${esc(g.label)}">${esc(k.label)}</button>`}<span class="lv">${fmt(k.value)}</span><span class="lp">${pc(k.value)}</span></div>`).join('')}</div></li>`;
-  }).join('')}</ul>`;
+    const open = legendOpen(g.label), lk = links.filter(k => k.group === g.label), shown = BT.round2(g.value + lkSum(lk));
+    return `<li class="lg-g${open ? ' open' : ''}" data-i="${gi}" data-g="${esc(g.label)}"><button class="sw-btn" data-action="lg-toggle" data-g="${esc(g.label)}" aria-expanded="${open}" aria-label="Show items in ${esc(g.label)}"><span class="sw" style="--c:${g.color}"></span><span class="chev" aria-hidden="true">›</span></button>${g.sv ? '' : `<button class="icon-pick sm" data-action="pick-icon" data-cat="${esc(g.label)}" aria-label="Change icon for ${esc(g.label)}">${catIcon(g.label)}</button>`}<button class="lc" data-action="lg-pick" data-i="${gi}" data-g="${esc(g.label)}"${g.sv ? ' data-sv="1"' : ''}>${esc(g.label)}</button><span class="lv">${fmt(shown)}</span><span class="lp">${pc(g.value)}</span>
+      <div class="lg-kids"${open ? '' : ' hidden'}>${g.kids.map(k => `<div class="lg-k">${g.sv ? `<span class="kn">${esc(k.label)}</span>` : `<button class="kn" data-action="cat-detail" data-cat="${esc(k.label)}" data-g="${esc(g.label)}">${esc(k.label)}</button>`}<span class="lv">${fmt(k.value)}</span><span class="lp">${pc(k.value)}</span></div>`).join('')}${lkRows(lk)}</div></li>`;
+  }).join('')}${only.map(gname => { const lk = links.filter(k => k.group === gname), open = legendOpen(gname);
+    return `<li class="lg-g lg-only${open ? ' open' : ''}" data-g="${esc(gname)}"><button class="sw-btn" data-action="lg-toggle" data-g="${esc(gname)}" aria-expanded="${open}" aria-label="Show items in ${esc(gname)}"><span class="sw" style="--c:var(--line)"></span><span class="chev" aria-hidden="true">›</span></button><span class="icon-pick sm" aria-hidden="true">${catIcon(gname)}</span><span class="lc">${esc(gname)}</span><span class="lv">${fmt(lkSum(lk))}</span><span class="lp"></span>
+      <div class="lg-kids"${open ? '' : ' hidden'}>${lkRows(lk)}</div></li>`; }).join('')}</ul>${links.length ? '<p class="note lg-note">Items marked From Subscriptions are added to that category, but the total counts them once, in Subscriptions.</p>' : ''}`;
 }
 let SEL_CAT = null;
 function catScroller(groups, total) {
@@ -4172,7 +4199,7 @@ function periodBars(view) {
 /* ---------- Forms ---------- */
 const F = (k, label, type, extra) => Object.assign({ k, label, type }, extra || {});
 const SPECS = {
-  bill: { title: 'Bill', fields: [F('name', 'Name', 'text'), F('amount', 'Amount', 'money', { half: 1 }), F('day', 'Due day of month', 'day', { half: 1 }), F('group', 'Section', 'select', { opts: [{ v: 'Fixed', t: 'Fixed' }, { v: 'Subscriptions', t: 'Subscriptions' }, { v: 'Apple Subscriptions', t: 'Subscriptions › Apple' }, { v: 'Other bills', t: 'Other bills' }] }), F('category', 'Category', 'select', { half: 1, optsFn: () => [{ v: '', t: 'None' }, ...state.billCats] }), F('via', 'Paid via', 'via', { opt: 1 }), F('note', 'Note', 'text', { opt: 1 }), F('active', 'Active (uncheck to pause)', 'check')] },
+  bill: { title: 'Bill', fields: [F('name', 'Name', 'text'), F('amount', 'Amount', 'money', { half: 1 }), F('day', 'Due day of month', 'day', { half: 1 }), F('group', 'Section', 'select', { opts: [{ v: 'Fixed', t: 'Fixed' }, { v: 'Subscriptions', t: 'Subscriptions' }, { v: 'Apple Subscriptions', t: 'Subscriptions › Apple' }, { v: 'Other bills', t: 'Other bills' }] }), F('category', 'Category', 'select', { half: 1, optsFn: () => [{ v: '', t: 'None' }, ...state.billCats] }), F('alsoCat', 'Also show under', 'select', { grouped: 1, lead: 'Only Subscriptions', opt: 1, half: 1 }), F('via', 'Paid via', 'via', { opt: 1 }), F('note', 'Note', 'text', { opt: 1 }), F('active', 'Active (uncheck to pause)', 'check')] },
   spend: { title: 'Budget', fields: [F('name', 'Name', 'text'), F('amount', 'Budget each pay cycle (0 = not set)', 'money', { half: 1 }), F('category', 'Category', 'select', { half: 1, optsFn: () => [{ v: '', t: 'None' }, ...state.categories, ...state.billCats.filter(c => !state.categories.includes(c))] }), F('via', 'Paid via', 'via', { opt: 1 })] },
   income: { title: 'Income', fields: [F('name', 'Name', 'text'), F('amount', 'Usual amount', 'money', { half: 1 }), F('freq', 'How often', 'select', { half: 1, opts: Object.entries(FREQ).map(([v, t]) => ({ v, t })) }), F('date', 'A paycheck date (last or next)', 'date')] },
   plan: { title: 'Pay plan', fields: [F('provider', 'Service', 'select', { opts: PROVIDERS }), F('merchant', 'What you bought', 'text'), F('amount', 'Payment amount', 'money', { half: 1 }), F('freq', 'Payment schedule', 'select', { half: 1, opts: ['weekly', 'biweekly', 'monthly'].map(v => ({ v, t: FREQ[v] })) }), F('lastDate', 'Date of last payment made', 'date'), F('paid', 'Payments made', 'int', { half: 1, min: 0 }), F('total', 'Total payments', 'int', { half: 1, min: 1 }), F('category', 'Category', 'select', { grouped: 1, lead: 'Pick a category', optsFn: () => [] }), F('via', 'Paid via', 'via', { opt: 1 }), F('autopay', 'Autopay (count past due dates as paid)', 'check')] },
@@ -4247,6 +4274,7 @@ function openForm(type, id, extra) {
     }
   }
   addIconChooser($('#form')); addUnderField($('#form'));
+  if (type === 'bill') subField($('#form'));
   if (type === 'extra') { const bt = txf ? txnOf(txf) : item.bank ? txnOf(item.bank) : null; addCatSpent($('#form'), isNew); addLogoField($('#form'), bt ? cleanMerchant(bt) : item.desc); } // the logo goes right after What was it, before the spending box
   setTimeout(() => { const first = $('#form input[type="text"]'); if (first && isNew && window.matchMedia('(min-width:700px)').matches) first.focus(); }, 50);
 }
@@ -4282,6 +4310,13 @@ function addCatSpent(form, isNew) {
   form.elements.category.addEventListener('change', upd); if (form.elements.amount) form.elements.amount.addEventListener('input', upd);
   box.addEventListener('click', e => { if (e.target.closest('[data-action="cso-month"]')) { e.preventDefault(); e.stopPropagation(); CATSO_MONTH = !CATSO_MONTH; upd(); } });
   upd();
+}
+// Also show under: only for subscriptions. It follows the Section field.
+function subField(form) {
+  const g = form.elements.group, f = form.elements.alsoCat; if (!g || !f) return;
+  const lab = f.closest('label'), upd = () => { lab.hidden = !SUB_GROUPS.includes(g.value); };
+  if (!lab.querySelector('em')) lab.querySelector('span').insertAdjacentHTML('beforeend', ' <em>counted once, in Subscriptions</em>');
+  g.addEventListener('change', upd); upd();
 }
 function readForm(form, type) {
   const o = {}, err = (f, m) => { $('#ferr').textContent = m; const el = form.elements[f.k]; if (el) el.focus(); return null; };
@@ -7228,28 +7263,27 @@ const BUD_LINES = ['Working on it', 'Updating…', 'On it!', 'Consider it done.'
 const soundOn = () => { try { return localStorage.getItem('budtrack.sound') !== 'off'; } catch (e) { return true; } };
 let AUD = null;
 let CLIPWARM = false;
-// A mechanical keyboard: each key is a sharp click (the switch) and a low thock (the keycap bottoming out). 5 to 6 keys, uneven like real typing.
+// Key taps: a recorded mechanical keyboard clip, voice/keys.m4a, half a second. Until it has loaded, a short synthesized burst plays instead.
 function keyTaps() {
   try {
     AUD = AUD || new (window.AudioContext || window.webkitAudioContext)(); if (AUD.state === 'suspended') AUD.resume();
-    if (!CLIPWARM) { CLIPWARM = true; VOICE_CLIPS.forEach(c => clipLoad(c).catch(() => {})); } // fetch Bud's clips once, after the first sound
-    const sr = AUD.sampleRate, noise = (sec, pow) => { const n = Math.floor(sr * sec), b = AUD.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, pow); return b; };
-    const click = noise(0.012, 3), thock = noise(0.06, 4), out = AUD.createGain(); out.gain.value = 0.5; out.connect(AUD.destination);
-    const keys = 5 + (Math.random() < 0.5 ? 1 : 0); let t = AUD.currentTime + 0.005;
-    for (let k = 0; k < keys; k++) {
-      const v = 0.8 + Math.random() * 0.4;
-      const c = AUD.createBufferSource(), cf = AUD.createBiquadFilter(), cg = AUD.createGain();
-      c.buffer = click; cf.type = 'highpass'; cf.frequency.value = 2800 + Math.random() * 900; cg.gain.value = 0.35 * v;
-      c.connect(cf).connect(cg).connect(out); c.start(t);
-      const h = AUD.createBufferSource(), hf = AUD.createBiquadFilter(), hg = AUD.createGain();
-      h.buffer = thock; hf.type = 'bandpass'; hf.frequency.value = 700 + Math.random() * 350; hf.Q.value = 2.2; hg.gain.value = 0.9 * v;
-      h.connect(hf).connect(hg).connect(out); h.start(t + 0.008);
-      const o = AUD.createOscillator(), og = AUD.createGain(); o.type = 'sine'; o.frequency.value = 150 + Math.random() * 40;
-      og.gain.setValueAtTime(0.0001, t + 0.008); og.gain.exponentialRampToValueAtTime(0.25 * v, t + 0.012); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-      o.connect(og).connect(out); o.start(t + 0.008); o.stop(t + 0.06);
-      t += 0.055 + Math.random() * 0.06;
-    }
+    if (!CLIPWARM) { CLIPWARM = true; ['keys', ...VOICE_CLIPS].forEach(c => clipLoad(c).catch(() => {})); } // fetch the clips once, after the first sound
+    const go = buf => { const s = AUD.createBufferSource(), g = AUD.createGain(); s.buffer = buf; g.gain.value = 0.8; s.connect(g).connect(AUD.destination); s.start(); window.__keys = (window.__keys || 0) + 1; };
+    if (KEYBUF) { go(KEYBUF); return; }
+    clipLoad('keys').then(b => { KEYBUF = b; }).catch(() => {});
+    synthKeys();
   } catch (e) {}
+}
+let KEYBUF = null;
+function synthKeys() {
+  const sr = AUD.sampleRate, noise = (sec, pow) => { const n = Math.floor(sr * sec), b = AUD.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, pow); return b; };
+  const click = noise(0.012, 3), thock = noise(0.06, 4), out = AUD.createGain(); out.gain.value = 0.5; out.connect(AUD.destination);
+  let t = AUD.currentTime + 0.005;
+  for (let k = 0; k < 5; k++) {
+    const c = AUD.createBufferSource(), cf = AUD.createBiquadFilter(); c.buffer = click; cf.type = 'highpass'; cf.frequency.value = 3000; c.connect(cf).connect(out); c.start(t);
+    const h = AUD.createBufferSource(), hf = AUD.createBiquadFilter(); h.buffer = thock; hf.type = 'bandpass'; hf.frequency.value = 800; hf.Q.value = 2; h.connect(hf).connect(out); h.start(t + 0.008);
+    t += 0.07 + Math.random() * 0.04;
+  }
 }
 // iPhone only lets a page make sound once a tap has started it. Wake the audio on every tap, so sounds that come a moment later still play.
 function audioWake() {
