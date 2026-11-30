@@ -107,8 +107,8 @@ const TX78 = () => [T('pay', PAY, 'ACME PAYROLL', -2000), T('mus', addD(TODAY, -
   await step('Match can go back 3 months and lists a skipped bill', async () => {
     await page.click('[data-action="tx-filter"][data-f="all"]');
     const row = page.locator('.tx[data-id="pl:mus"]'); await row.locator('.tx-main').click();
-    await row.locator('[data-action="tx-match"]').click(); await page.waitForSelector('.pk-months');
-    assert.equal(await page.locator('.pk-months .chip').count(), 8, 'Near plus 7 months');
+    await row.locator('[data-action="tx-match"]').click(); await page.waitForSelector('.pk-mnav');
+    await page.click('.pk-mlbl'); assert.equal(await page.locator('.pk-months .chip').count(), 8, 'Suggested plus 7 months'); // v80: the month opens the chips
     await page.click(`.pk-months [data-m="${MUSIC_NOV.slice(0, 7)}"]`);
     const opt = page.locator('.pk-opt:has-text("Music Club")'); await opt.waitFor();
     assert.match(await opt.innerText(), /Skipped/);

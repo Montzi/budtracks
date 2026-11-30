@@ -2,6 +2,10 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v80
+- Match lists entries you added or scanned, same amount first. Picking one links them.
+- Match shows one month with arrows. Tap the month to see 3 months back and 3 ahead.
+
 ## v79
 - Bud speaks with a recorded voice, the same on every phone. Sounds Off also silences the cha-ching. The cha-ching checkbox works again.
 

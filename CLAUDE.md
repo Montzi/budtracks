@@ -3,7 +3,7 @@
 Working rules for anyone (or any Claude session) changing this repo. Keep this file current after every release.
 
 ## Status (2026-11-26)
-- Live release: `budtracks-v79` on https://montzi.github.io/budtracks/
+- Live release: `budtracks-v80` on https://montzi.github.io/budtracks/
 - Worker `budtracks-worker` live on Cloudflare, Plaid **production**.
 - AI: Claude Haiku 5.5 default, Gemini 3.8 Flash optional. Both keys work.
 - Nothing pending.
@@ -73,7 +73,8 @@ Aim: a small change ships in 5 to 8 minutes. The user checks it on the phone and
 - Bank news on Transactions: the sync result goes to `budSay` instead of a toast, 15 s when there is news. Errors stay toasts. Tests read `#bud.on`.
 - Match picker `pkListHTML`: Best match, then this cycle's Budgets, then the rest. Older cycles' budgets are last, under Older budgets.
 - Opening a transaction: `tx-open` rebuilds `#txlist`, then scrolls by the tapped row's shift so it stays put, and refocuses its button with `preventScroll`.
-- Match by month: `pkMonthsHTML` adds Near plus 3 months back to 3 ahead of the line. `PICK.month` set lists everything due that month via `pkMonthHTML`, paid and skipped included. Matching a skipped item clears `skip`, `skipped` and `paused` on that key in `doMatch`.
+- Match by month: `pkMonthsHTML` shows the picked month with ‹ › arrows, 3 months back to 3 ahead of the line. Tapping the month (`pk-mopen`, `PICK.open`) shows Suggested plus the 7 months as chips. `PICK.month` set lists everything due that month via `pkMonthHTML`, paid and skipped included. Matching a skipped item clears `skip`, `skipped` and `paused` on that key in `doMatch`.
+- Match lists your own entries: `mineSec` puts unlinked `shot` and `mine` spends first, under Added by you, same amount first. Picking one runs `shot-link`, which links the bank line and closes the picker.
 - Scheduled payments in Transactions: `schedPays()` lists paid bills, cards and plans from the last 45 days with no `occ.txn` and no entry with `billKey`. `schedRow` shows them among bank lines on their date with Pending. `sch-ok` sets `occ.ok`: the row stays, labeled Confirmed. A matched bank line replaces it.
 - Auto-matched news: the sync collects `autoIds` into `state.bank.lastAuto`. The toast and Bud's bubble get a Review button, action `tx-auto`, that sets `TXUI.filter = 'auto'` with `autoHeadHTML`. `tx-auto-ok` clears the list. `toast(msg, undo, {act})` and `budSay(text, ms, act)` take one action button.
 - Sounds: `commit` plays `keyTaps()` (Web Audio clicks) and `budSpeak(line)` (speech synthesis) when a tap or key press came in the last 1.5 s (`LASTTAP`). Bud's voice is recorded clips in `voice/<slug>.m4a`, made once on the Mac with `say -v "Evan (Enhanced)"`. `budSpeak` plays the clip through Web Audio; `VOICE_CLIPS` lists them; `voiceSlug` is the line in lower case, letters and digits, spaces as dashes. A new line needs a new clip, or it falls back to `budSay2` (speech synthesis, voice from `budVoice()` stored in `budtrack.voice`). `pages.yml` publishes `voice/`. Settings, Appearance, Sounds (action `snd-pick`) sets `budtrack.sound` and also silences the register `chime()`. The bubble says the same `budLine()`. Tests stub both in an init script.

@@ -1161,7 +1161,13 @@ html.rail .bud.float { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .pk-sum b { overflow-wrap: anywhere; min-width: 0; }
 .pk-sum small { display: block; font-size: 12.5px; color: var(--ink-3); font-weight: 400; }
 .pk-sum .amt { font-family: var(--mono); font-size: 15px; white-space: nowrap; }
-.pk-months { margin: 0; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.pk-mnav { display: flex; align-items: center; gap: 8px; }
+.pk-arr { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; }
+.pk-arr:disabled { opacity: .3; cursor: default; }
+.pk-mlbl { flex: 1; display: grid; justify-items: center; gap: 1px; padding: 6px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
+.pk-mlbl b { font-size: 17px; } .pk-mlbl span { font-size: 12px; color: var(--ink-3); }
+.pk-mlbl[aria-expanded="true"] { background: var(--surface-2); }
+.pk-months { margin: 8px 0 0; justify-content: center; gap: 6px; flex-wrap: wrap; }
 .pk-months .chip { flex: none; padding: 7px 12px; }
 .pk-find input { width: 100%; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface-2); font-size: 16px; }
 .pk-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 2px calc(16px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
@@ -5877,7 +5883,7 @@ function shotSuggestHTML(t, m) {
 function shotAct(act, a) {
   const t = txnOf(a.dataset.id) || (inboxOf(a.dataset.id) || {}).txn, x = state.spends.find(z => z.id === a.dataset.sid);
   if (!t || !x) return;
-  if (act === 'shot-link') { linkShot(state, t, x, true, false); INBOXUI.open = null; TXUI.open = null; commit('Linked · ' + (x.desc || x.category) + ' ' + fmt(x.amount)); }
+  if (act === 'shot-link') { linkShot(state, t, x, true, false); INBOXUI.open = null; TXUI.open = null; if ($('#pklist')) closeSheet(); commit('Linked · ' + (x.desc || x.category) + ' ' + fmt(x.amount)); }
   else { notShot(state, t.id, x.id); commit('Kept apart'); }
   if (!$('#sheet').hidden && $('#sheet .bm-list, #sheet .bx-rec')) inboxSheet();
 }
@@ -6493,11 +6499,15 @@ function pkOpt(x, t) {
   else if (x.paid) h.push(`<span class="pk-h warn">${x.key in state.marks && state.marks[x.key] ? 'Marked paid' : 'Assumed paid'}</span>`);
   return `<button type="button" class="bm pk-opt" data-action="pk-pick" data-key="${esc(x.key)}"><span class="pk-r1"><b>${esc(x.name)}</b><span class="amt">${fmt(x.amount)}</span></span><span class="pk-r2">${esc(kindText(x))} · due ${md(x.due)}</span>${h.length ? `<span class="pk-r3">${h.join('')}</span>` : ''}</button>`;
 }
-// Month chips: Near, then 3 months back to 3 months ahead of the transaction. A month lists everything due in it, paid and skipped included.
+// Month bar: the selected month with arrows, 3 months back to 3 ahead of the transaction. Tapping it opens all 7 as chips plus Suggested.
+// A month lists everything due in it, paid and skipped included.
 function pkMonthsHTML(t) {
-  const m = t.date.slice(0, 7) + '-01', ms = [-3, -2, -1, 0, 1, 2, 3].map(k => BT.addMonths(m, k).slice(0, 7));
-  const c = (v, label) => `<button type="button" class="chip" data-action="pk-month" data-m="${v}" aria-pressed="${PICK.month === v}">${label}</button>`;
-  return `<div class="chips pk-months" role="group" aria-label="Pick a month">${c('', 'Near')}${ms.map(v => c(v, MON[+v.slice(5) - 1] + (v.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + v.slice(2, 4) : ''))).join('')}</div>`;
+  const cur = t.date.slice(0, 7), ms = [-3, -2, -1, 0, 1, 2, 3].map(k => BT.addMonths(cur + '-01', k).slice(0, 7)), sel = PICK.month, i = ms.indexOf(sel || cur);
+  const long = v => new Date(+v.slice(0, 4), +v.slice(5) - 1, 1).toLocaleString('en-US', { month: 'long' }) + (v.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + v.slice(0, 4) : '');
+  const arr = (v, dir) => `<button type="button" class="pk-arr" data-action="pk-month" data-m="${v || ''}" ${v ? '' : 'disabled'} aria-label="${dir}">${dir === 'Earlier month' ? '‹' : '›'}</button>`;
+  const chip = (v, label) => `<button type="button" class="chip" data-action="pk-month" data-m="${v}" aria-pressed="${sel === v}">${label}</button>`;
+  return `<div class="pk-mnav">${arr(ms[i - 1], 'Earlier month')}<button type="button" class="pk-mlbl" data-action="pk-mopen" aria-expanded="${!!PICK.open}"><b>${long(sel || cur)}</b><span>${sel ? 'Everything due' : 'Suggested matches'}</span></button>${arr(ms[i + 1], 'Later month')}</div>`
+    + (PICK.open ? `<div class="chips pk-months" role="group" aria-label="Pick a month">${chip('', 'Suggested')}${ms.map(v => chip(v, MON[+v.slice(5) - 1] + (v.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + v.slice(2, 4) : ''))).join('')}</div>` : '');
 }
 function pkMonthHTML(t, q, hay) {
   const m0 = PICK.month + '-01', m1 = BT.addMonths(m0, 1), occ = state.occ || {};
@@ -6505,8 +6515,22 @@ function pkMonthHTML(t, q, hay) {
     .filter(x => ['bill', 'card', 'plan'].includes(x.kind) && x.due >= m0 && x.due < m1 && !(occ[x.key] && occ[x.key].txn && occ[x.key].txn !== t.id) && (!q || hay(x).includes(q)))
     .sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.name.localeCompare(b.name));
   all.forEach(x => SEL.set(x.key, x));
-  return all.length ? `<div class="pk-sec">Due in ${MON[+PICK.month.slice(5) - 1]} ${PICK.month.slice(0, 4)}</div><div class="pk-grp">${all.map(x => pkOpt(x, t)).join('')}</div>`
-    : `<p class="note" style="margin-top:14px">${q ? 'Nothing that month matches that search.' : 'Nothing was due that month.'}</p>`;
+  const mine = mineSec(t, q, PICK.month);
+  return mine + (all.length ? `<div class="pk-sec">Due in ${MON[+PICK.month.slice(5) - 1]} ${PICK.month.slice(0, 4)}</div><div class="pk-grp">${all.map(x => pkOpt(x, t)).join('')}</div>`
+    : mine ? '' : `<p class="note" style="margin-top:14px">${q ? 'Nothing that month matches that search.' : 'Nothing was due that month.'}</p>`);
+}
+// Entries you added with + or from a screenshot, not yet tied to a bank line. Same amount first, then nearest date.
+// In a month view, only that month's entries. Picking one links this bank line to it, like the Link suggestion does.
+function mineSec(t, q, month) {
+  const amt = Math.abs(t.amount), no = (state.bank.notShot || {})[t.id] || [];
+  const l = (state.spends || []).filter(x => x && (x.shot || x.mine) && !x.bank && !no.includes(x.id) && (!month || (x.date || '').startsWith(month))
+      && (!q || [x.desc, x.note, x.category, fmt(x.amount)].join(' ').toLowerCase().includes(q)))
+    .map(x => ({ x, same: Math.abs(BT.round2(x.amount - amt)) < 0.005, dd: Math.abs(BT.diffDays(x.date, t.date)) }))
+    .sort((a, b) => (b.same - a.same) || (a.dd - b.dd));
+  if (!l.length) return '';
+  return `<div class="pk-sec">Added by you</div><div class="pk-grp">${l.map(({ x, same, dd }) => `<button type="button" class="bm pk-opt" data-action="shot-link" data-id="${esc(t.id)}" data-sid="${esc(x.id)}">`
+    + `<span class="pk-r1"><b>${esc(x.desc || x.category)}</b><span class="amt">${fmt(x.amount)}</span></span><span class="pk-r2">${x.shot ? 'From a screenshot' : 'Added by you'} · ${md(x.date)} · ${esc(x.category)}</span>`
+    + `<span class="pk-r3">${same ? '<span class="pk-h">Same amount</span>' : `<span class="pk-h warn">${fmt(Math.abs(BT.round2(x.amount - amt)))} ${x.amount > amt ? 'more' : 'less'}</span>`}${dd ? `<span class="pk-h${dd > 5 ? ' warn' : ''}">${plural(dd, 'day')} apart</span>` : ''}</span></button>`).join('')}</div>`;
 }
 function pkListHTML() {
   const t = txnOf(PICK.id); if (!t) return '';
@@ -6521,7 +6545,7 @@ function pkListHTML() {
   const bq = t.amount > 0 ? budgets.filter(x => !q || ['count toward', x.name, x.category, 'budget'].join(' ').toLowerCase().includes(q)) : [];
   const bNow = bq.filter(x => budgets.length && x.natural === budgets[0].natural), bOld = bq.filter(x => !bNow.includes(x));
   const bsec = (title, l) => l.length ? `<div class="pk-sec">${title}</div><div class="pk-grp">${l.map(x => budOpt(x, t)).join('')}</div>` : '';
-  const body = sec('Best match', best) + bsec('Budgets', bNow) + sec('Same amount', same) + sec('Near this date', near) + sec('Everything upcoming', up) + sec('Earlier', earlier) + bsec('Older budgets', bOld);
+  const body = mineSec(t, q) + sec('Best match', best) + bsec('Budgets', bNow) + sec('Same amount', same) + sec('Near this date', near) + sec('Everything upcoming', up) + sec('Earlier', earlier) + bsec('Older budgets', bOld);
   return (body || `<p class="note" style="margin-top:14px">${q ? 'Nothing matches that search.' : 'Nothing you entered is waiting for a payment around this date.'}</p>`)
     + `<div class="pk-more">${more ? `<button type="button" class="linkbtn" data-action="pk-older">Show older</button>` : ''}<button type="button" class="linkbtn" data-action="pk-paid">${PICK.paid ? 'Hide paid items' : 'Show paid items too'}</button></div>
     <p class="note pk-span">Showing bills, plans and cards from the last ${cycles} pay cycles${cycles > 3 ? ' (older ones are the "Show older" taps)' : ''}.</p>`;
@@ -6644,7 +6668,8 @@ function likelyAct(act, a) {
     case 'likely-other': likelyTxnSheet(key); break;
     case 'lk-pick': { const t = txnOf(a.dataset.id), x = SEL.get(key); if (!t || !x) break; pickItem(t.id, key, 'lk'); break; }
     case 'pk-pick': pickItem(PICK.id, key, 'pk'); break;
-    case 'pk-month': PICK.month = a.dataset.m || ''; pickerSheet(); { const l = $('#pklist'); if (l) l.scrollTop = 0; } break;
+    case 'pk-mopen': PICK.open = !PICK.open; pickerSheet(); break;
+    case 'pk-month': PICK.month = a.dataset.m || ''; PICK.open = false; pickerSheet(); { const l = $('#pklist'); if (l) l.scrollTop = 0; } break;
     case 'pk-older': { PICK.cycles += 3; const l = $('#pklist'), top = l ? l.scrollTop : 0; pickerSheet(); { const n = $('#pklist'); if (n) n.scrollTop = top; } break; }
     case 'pk-paid': PICK.paid = !PICK.paid; pickerSheet(); { const l = $('#pklist'); if (l && PICK.paid) l.scrollTop = l.scrollHeight; } break;
     case 'cf-yes': { const c = PICK.conf; if (c) doMatch(c.tid, SEL.get(c.key)); break; }
@@ -6988,7 +7013,7 @@ document.addEventListener('click', async e => {
       commit('Paycheck total saved · ' + fmt(v)); break;
     }
     case 'pay-hand': HEROUI.hand = true; render(); setTimeout(() => { const f = $('#payamt'); if (f) f.focus(); }, 30); break;
-    case 'likely-open': case 'likely-first': case 'likely-yes': case 'likely-no': case 'likely-other': case 'lk-pick': case 'pk-pick': case 'pk-paid': case 'pk-month': case 'pk-older': case 'cf-yes': case 'cf-back': case 'toast-undo': likelyAct(act, a); break;
+    case 'likely-open': case 'likely-first': case 'likely-yes': case 'likely-no': case 'likely-other': case 'lk-pick': case 'pk-pick': case 'pk-paid': case 'pk-month': case 'pk-mopen': case 'pk-older': case 'cf-yes': case 'cf-back': case 'toast-undo': likelyAct(act, a); break;
     case 'toast-x': { const t = $('#toast'); if (t.dataset.pin === '1') toast.pin = null; toastDone(); break; }
     case 'hx-open': case 'hx-add': case 'hx-hide': case 'hx-undo': historyAct(act, a); break;
     case 'bank-read': case 'bank-ok': case 'bank-new': case 'bank-back': case 'bank-skip': case 'bank-pick': bankAct(act, a); break;
