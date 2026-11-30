@@ -689,6 +689,8 @@ button.slogo-btn:hover .slogo { outline: 2px solid var(--accent); outline-offset
   box-shadow: 0 0 0 1.5px #2c3a5a, 0 10px 24px #0006; pointer-events: none; opacity: 0; transform: translateY(6px) scale(.94); transform-origin: left bottom; transition: opacity .15s, transform .15s; }
 .bud.on { opacity: 1; transform: none; }
 .bud .bt { position: relative; z-index: 1; }
+.bud.act.on { pointer-events: auto; }
+.bud-act { background: none; border: 0; padding: 0 0 0 2px; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .bud .pf, .bud .dot { position: absolute; background: #15203a; border-radius: 50%; box-shadow: 0 0 0 1.5px #2c3a5a; }
 .bud .pf { z-index: -1; }
 .bud .p1 { width: 22px; height: 22px; top: -7px; left: 16%; }
@@ -1159,6 +1161,8 @@ html.rail .bud.float { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .pk-sum b { overflow-wrap: anywhere; min-width: 0; }
 .pk-sum small { display: block; font-size: 12.5px; color: var(--ink-3); font-weight: 400; }
 .pk-sum .amt { font-family: var(--mono); font-size: 15px; white-space: nowrap; }
+.pk-months { margin: 0; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.pk-months .chip { flex: none; padding: 7px 12px; }
 .pk-find input { width: 100%; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface-2); font-size: 16px; }
 .pk-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 2px calc(16px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
 .pk-sec { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 14px 0 6px; }
@@ -1347,6 +1351,13 @@ body.dragging-bank { cursor: grabbing; -webkit-user-select: none; user-select: n
 .shot-sg { border: 1px solid color-mix(in srgb, var(--brass) 55%, var(--line-2)); background: color-mix(in srgb, var(--brass) 8%, var(--surface)); border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
 .shot-sg p { margin: 0 0 6px; font-size: 13.5px; }
 .shot-wait { border-bottom: 1px solid var(--line); }
+.sch-w { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-right: 12px; }
+.sch-w .tx-main { flex: 1; min-width: 0; border-top: 0; }
+.sch-ico { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); }
+.sch-ico svg { width: 17px; height: 17px; }
+.sch-ok { flex: none; }
+.auto-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.auto-h p { margin: 0; font-size: 14px; color: var(--ink-2); }
 .shot-w { border-top: 1px solid var(--line); }
 .shot-w .tx-r { max-width: 56%; }
 </style>
@@ -2934,11 +2945,14 @@ function party() {
   document.querySelectorAll('.brandbar').forEach(h => h.classList.add('party'));
   clearTimeout(partyTimer); partyTimer = setTimeout(() => document.querySelectorAll('.brandbar').forEach(h => h.classList.remove('party')), 10000);
 }
+let LASTTAP = 0; ['pointerdown', 'keydown'].forEach(e => addEventListener(e, () => { LASTTAP = Date.now(); }, true));
 function commit(msg, o) {
   try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {}
   clearTimeout(timer); timer = setTimeout(flush, 600);
   render();
-  requestAnimationFrame(budReact); party();
+  // Sounds only for your own edits: a tap or key press in the last 1.5 s. Syncs and startup stay quiet.
+  let line; try { line = budLine(); if (Date.now() - LASTTAP < 1500 && soundOn()) { keyTaps(); setTimeout(() => budSpeak(line), 280); } } catch (e) {}
+  requestAnimationFrame(() => budReact(line)); party();
   if (msg) toast(msg, null, o);
 }
 async function flush() {
@@ -2992,9 +3006,10 @@ async function connect() {
 const TOAST_MS = 10000;
 function toast(msg, undo, o) {
   const t = $('#toast'), sticky = !!(o && o.sticky);
-  if (sticky) toast.pin = msg;
+  if (sticky) { toast.pin = msg; toast.pinO = o; }
   t.textContent = msg; t.classList.add('on'); t.classList.toggle('has-undo', !!undo); toast.undo = undo || null; t.dataset.pin = sticky ? '1' : '';
   if (undo) { t.append(' · '); const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-undo'; b.dataset.action = 'toast-undo'; b.textContent = 'Undo'; t.append(b); }
+  if (o && o.act) { t.append(' · '); const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-undo'; b.dataset.action = o.act.action; b.textContent = o.act.label; t.append(b); }
   const x = document.createElement('button'); x.type = 'button'; x.className = 'toast-x'; x.dataset.action = 'toast-x'; x.setAttribute('aria-label', 'Close message');
   x.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>'; t.append(x);
   clearTimeout(toast.t); if (!sticky) toast.t = setTimeout(toastDone, TOAST_MS);
@@ -3002,7 +3017,7 @@ function toast(msg, undo, o) {
 // Hides the current message; a pinned bank message comes back if it is still open.
 function toastDone() {
   const t = $('#toast'); clearTimeout(toast.t); toast.undo = null;
-  if (toast.pin && t.dataset.pin !== '1') { toast(toast.pin, null, { sticky: true }); return; }
+  if (toast.pin && t.dataset.pin !== '1') { toast(toast.pin, null, Object.assign({}, toast.pinO, { sticky: true })); return; }
   t.classList.remove('on', 'has-undo'); t.dataset.pin = '';
 }
 const listOf = type => ({ bill: 'bills', spend: 'perPeriod', income: 'income', plan: 'plans', card: 'cards', extra: 'spends' }[type]);
@@ -3617,7 +3632,8 @@ function viewIncome() {
   <div class="inc-w" style="--o:7">${aiCard()}</div>
   <div class="inc-w" style="--o:6">${logosCard()}</div>
   <section class="card appear" style="--o:8"><header class="card-h"><div><h2>Appearance</h2><span class="meta">Auto follows your phone</span></div>${themeSeg()}</header>
-    <div class="card-b appear-rail"><div><b>Tabs</b><span class="ar-n">Auto puts them on the side on iPhone Duo's outer display</span></div>${railSeg()}</div></section>
+    <div class="card-b appear-rail"><div><b>Tabs</b><span class="ar-n">Auto puts them on the side on iPhone Duo's outer display</span></div>${railSeg()}</div>
+    <div class="card-b appear-rail"><div><b>Sounds</b><span class="ar-n">Key taps and Bud's voice when you make a change</span></div><div class="seg rail-seg" role="group" aria-label="Sounds">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => `<button type="button" data-action="sound" data-t="${v}" aria-pressed="${(soundOn() ? 'on' : 'off') === v}">${l}</button>`).join('')}</div></div></section>
   </div></div>`;
 }
 
@@ -5435,7 +5451,7 @@ async function bankSync(o) {
     const incoming = allIn.filter(t => t.date >= autoFrom), earlier = allIn.filter(t => t.date >= historyFrom && t.date < autoFrom); // older than historyFrom: ignored
     const byId = new Map(); state.bank.inbox.forEach(s => (s.parts || [s.txn]).forEach(t => byId.set(t.id, t))); incoming.forEach(t => byId.set(t.id, t));
     const inbox = [];
-    let applied = 0, dropped = 0;
+    let applied = 0, dropped = 0; const autoIds = [];
     absorbChange(state, () => {
       // Pending charge replaced by its posted version: carry the decision over, drop the pending one.
       allIn.forEach(t => {
@@ -5463,12 +5479,12 @@ async function bankSync(o) {
     // The same PayPal / Venmo / Cash App payment arriving from the app and from the bank counts once: the bank line is a dupe.
     absorbChange(state, () => applyPassPairs(byId), 'Bank sync');
     // Moves between checking and a savings account are marked on their own and never reach the review list.
-    findSvMoves([...byId.values()]).forEach(id => { byId.delete(id); applied++; });
+    findSvMoves([...byId.values()]).forEach(id => { byId.delete(id); applied++; autoIds.push(id); });
     // Bank lines that are a screenshot entry already counted (same amount within 3 days, similar name) link to it instead of adding again.
-    absorbChange(state, () => autoLinkShots(state, [...byId.values()]).forEach(id => { byId.delete(id); applied++; }), 'Bank sync');
+    absorbChange(state, () => autoLinkShots(state, [...byId.values()]).forEach(id => { byId.delete(id); applied++; autoIds.push(id); }), 'Bank sync');
     const batch = BT.classifyBatch(state, [...byId.values()], TODAY);
     absorbChange(state, () => batch.forEach(s => {
-      if (s.confidence === 'high' && s.pick && AUTO_KINDS.includes(s.kind) && applyOne(s, {}, true)) { applied++; return; }
+      if (s.confidence === 'high' && s.pick && AUTO_KINDS.includes(s.kind) && applyOne(s, {}, true)) { applied++; autoIds.push(s.txn.id); return; }
       inbox.push(s);
     }), 'Bank sync');
     // A one-bank sync leaves the overall "last synced" time alone (it is the lower bound for the next full sync) and only replaces that bank's balances.
@@ -5488,8 +5504,11 @@ async function bankSync(o) {
     // News from the banks (matched, to review, updated) and sync errors stay on screen until closed.
     const pin = !!(applied || fresh || dropped || em);
     // On Transactions, Bud says the bank news in his bubble instead of a message in the middle of the screen. Errors stay messages.
+    // Lines matched automatically wait for a look: tapping the news opens just those, to confirm or undo.
+    if (autoIds.length) state.bank.lastAuto = [...new Set((state.bank.lastAuto || []).concat(autoIds))].filter(id => state.bank.txns[id]);
+    const act = autoIds.length ? { label: 'Review', action: 'tx-auto' } : null;
     const viaBud = currentTab() === 'transactions' && !em && msg;
-    if (applied || fresh || dropped || !auto) { commit(viaBud ? '' : msg, { sticky: pin }); if (viaBud) requestAnimationFrame(() => requestAnimationFrame(() => budSay(msg, pin ? 15000 : 8000))); } else saveQuiet();
+    if (applied || fresh || dropped || !auto) { commit(viaBud ? '' : msg, { sticky: pin, act }); if (viaBud) requestAnimationFrame(() => requestAnimationFrame(() => budSay(msg, pin ? 15000 : 8000, act))); } else saveQuiet();
     if (em) BANKUI.syncErr = em;
     if (em && (applied || fresh || dropped || auto)) toast(em, null, { sticky: true });
     if (errs.some(e => e.needsReconnect)) { BANKUI.enr = null; BANKUI.loadErr = ''; }
@@ -6281,6 +6300,7 @@ function txList(only) {
     if (q && !(cleanMerchant(t) + ' ' + (t.desc || '')).toLowerCase().includes(q)) return false;
     const f = txStatus(t).f;
     if (only === 'review') return f === 'review';
+    if (TXUI.filter === 'auto') return (state.bank.lastAuto || []).includes(t.id);
     return TXUI.filter === 'all' ? f !== 'review' : f === TXUI.filter; // in All, lines to review sit in their own section on top
   }).sort(txSorted);
 }
@@ -6328,12 +6348,32 @@ function txReviewHTML() {
   return `<div class="tx-rev" id="txreview"><div class="tx-rh"><h3>To review <span class="cbadge" aria-label="${rev.length} to review">${rev.length}</span></h3><div class="tx-ra"><button class="btn sm" data-action="ix-open">Review one by one</button>${!filtered && ready ? `<button class="btn primary sm" data-action="ix-all" data-tx="1">Accept all (${ready})</button>` : ''}</div></div>${rev.map(txRow).join('')}</div>`;
 }
 function txListHTML() {
-  const all = txList(), shown = all.slice(0, TXUI.limit), rev = txReviewHTML();
+  const all = txList(), shown = all.slice(0, TXUI.limit), rev = TXUI.filter === 'auto' ? autoHeadHTML(all.length) : txReviewHTML();
   const shots = TXUI.filter === 'all' && !TXUI.q && !TXUI.bank ? shotWaitHTML() : '';
-  if (!shown.length && !rev && !shots) return `<div class="empty">${TXUI.q || TXUI.bank || TXUI.filter !== 'all' ? 'Nothing matches these filters.' : 'No transactions yet. They show up here after a sync.'}</div>`;
+  // Scheduled payments sit among the bank lines on their date, after that day's bank lines.
+  const more = all.length > shown.length, last = shown.length ? shown[shown.length - 1].date : '';
+  const sched = TXUI.filter === 'all' && !TXUI.bank ? schedPays().filter(x => !more || x.date >= last) : [];
+  if (!shown.length && !rev && !shots && !sched.length) return `<div class="empty">${TXUI.q || TXUI.bank || TXUI.filter !== 'all' ? 'Nothing matches these filters.' : 'No transactions yet. They show up here after a sync.'}</div>`;
+  const rows = shown.map(t => ({ date: t.date, b: 0, html: () => txRow(t) })).concat(sched.map(x => ({ date: x.date, b: 1, html: () => schedRow(x) })))
+    .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : a.b - b.b);
   let day = '', out = rev + shots;
-  shown.forEach(t => { if (t.date !== day) { day = t.date; out += `<div class="tx-day">${lng(day)}</div>`; } out += txRow(t); });
+  rows.forEach(r => { if (r.date !== day) { day = r.date; out += `<div class="tx-day">${lng(day)}</div>`; } out += r.html(); });
   return out + (all.length > shown.length ? `<div class="tx-more"><button class="btn" data-action="tx-more">Show more (${all.length - shown.length})</button></div>` : '');
+}
+// Lines the app matched by itself, shown after a tap on the sync news. Each can be undone; "All look right" clears the list.
+function autoHeadHTML(n) {
+  return `<div class="auto-h"><p>${n ? `BudTracks matched ${plural(n, 'transaction')} for you. Open one to check it or undo it.` : 'Nothing left to check.'}</p><button type="button" class="btn sm primary" data-action="tx-auto-ok">${n ? 'All look right' : 'Done'}</button></div>`;
+}
+// Scheduled payments the app counts as paid, from the last 45 days, that no bank line or entry of yours backs yet.
+// They wait here as Pending until you confirm them or the bank line arrives and is matched. Confirmed ones stay, without the label.
+function schedPays() {
+  const occ = state.occ || {}, q = TXUI.q.trim().toLowerCase(), mine = new Set((state.spends || []).filter(x => x && x.billKey).map(x => x.billKey));
+  return BT.occurrences(state, { start: BT.addDays(TODAY, -45), end: BT.addDays(TODAY, 1), view: state.settings.view }, TODAY)
+    .filter(x => ['bill', 'card', 'plan'].includes(x.kind) && x.paid && x.date <= TODAY && !(occ[x.key] && occ[x.key].txn) && !mine.has(x.key) && (!q || x.name.toLowerCase().includes(q)));
+}
+function schedRow(x) {
+  OCC.set(x.key, x); const ok = state.occ[x.key] && state.occ[x.key].ok;
+  return `<div class="sch-w${ok ? ' ok' : ''}"><button type="button" class="tx-main" data-action="occ" data-key="${esc(x.key)}"><span class="sch-ico">${catIcon(x.category) || ''}</span><span class="tx-l"><b>${esc(x.name)}</b><span class="tx-s">Scheduled · ${esc(kindText(x))}${ok ? '' : ' <span class="pill soft">Pending</span>'}</span></span><span class="tx-r"><span class="amt">${fmt(x.amount)}</span>${ok ? '<span class="txc k-match">Confirmed</span>' : ''}</span></button>${ok ? '' : `<button type="button" class="btn sm sch-ok" data-action="sch-ok" data-key="${esc(x.key)}" aria-label="Confirm ${esc(x.name)} was paid">Confirm</button>`}</div>`;
 }
 // "Spent this pay cycle" for the Transactions tab: the hero's Spent so far for the current cycle, or for the calendar month.
 function txSummaryHTML() {
@@ -6448,13 +6488,31 @@ function pkOpt(x, t) {
   const h = [];
   if (Math.abs(diff) >= 0.005) h.push(`<span class="pk-h${Math.abs(diff) > tol ? ' warn' : ''}">${fmt(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'}</span>`);
   if (dd) h.push(`<span class="pk-h${Math.abs(dd) > 3 ? ' warn' : ''}">${plural(Math.abs(dd), 'day')} ${dd > 0 ? 'late' : 'early'}</span>`);
-  if (x.paid) h.push(`<span class="pk-h warn">${x.key in state.marks && state.marks[x.key] ? 'Marked paid' : 'Assumed paid'}</span>`);
+  const so = (state.occ || {})[x.key];
+  if (so && so.skip) h.push(`<span class="pk-h warn">${so.paused ? 'Paused' : 'Skipped'}</span>`);
+  else if (x.paid) h.push(`<span class="pk-h warn">${x.key in state.marks && state.marks[x.key] ? 'Marked paid' : 'Assumed paid'}</span>`);
   return `<button type="button" class="bm pk-opt" data-action="pk-pick" data-key="${esc(x.key)}"><span class="pk-r1"><b>${esc(x.name)}</b><span class="amt">${fmt(x.amount)}</span></span><span class="pk-r2">${esc(kindText(x))} · due ${md(x.due)}</span>${h.length ? `<span class="pk-r3">${h.join('')}</span>` : ''}</button>`;
+}
+// Month chips: Near, then 3 months back to 3 months ahead of the transaction. A month lists everything due in it, paid and skipped included.
+function pkMonthsHTML(t) {
+  const m = t.date.slice(0, 7) + '-01', ms = [-3, -2, -1, 0, 1, 2, 3].map(k => BT.addMonths(m, k).slice(0, 7));
+  const c = (v, label) => `<button type="button" class="chip" data-action="pk-month" data-m="${v}" aria-pressed="${PICK.month === v}">${label}</button>`;
+  return `<div class="chips pk-months" role="group" aria-label="Pick a month">${c('', 'Near')}${ms.map(v => c(v, MON[+v.slice(5) - 1] + (v.slice(0, 4) !== TODAY.slice(0, 4) ? ' ' + v.slice(2, 4) : ''))).join('')}</div>`;
+}
+function pkMonthHTML(t, q, hay) {
+  const m0 = PICK.month + '-01', m1 = BT.addMonths(m0, 1), occ = state.occ || {};
+  const all = BT.occurrences(state, { start: m0, end: m1, view: state.settings.view }, TODAY, true, true)
+    .filter(x => ['bill', 'card', 'plan'].includes(x.kind) && x.due >= m0 && x.due < m1 && !(occ[x.key] && occ[x.key].txn && occ[x.key].txn !== t.id) && (!q || hay(x).includes(q)))
+    .sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.name.localeCompare(b.name));
+  all.forEach(x => SEL.set(x.key, x));
+  return all.length ? `<div class="pk-sec">Due in ${MON[+PICK.month.slice(5) - 1]} ${PICK.month.slice(0, 4)}</div><div class="pk-grp">${all.map(x => pkOpt(x, t)).join('')}</div>`
+    : `<p class="note" style="margin-top:14px">${q ? 'Nothing that month matches that search.' : 'Nothing was due that month.'}</p>`;
 }
 function pkListHTML() {
   const t = txnOf(PICK.id); if (!t) return '';
   const q = PICK.q.trim().toLowerCase();
   const hay = x => [x.name, x.note, kindText(x), x.category, fmt(x.amount), x.amount.toFixed(2)].join(' ').toLowerCase();
+  if (PICK.month) return pkMonthHTML(t, q, hay);
   // Earlier = the previous pay cycles (3, plus 3 more for each "Show older"), paid and assumed-paid items included (for late bank lines).
   const { best, same, near, up, earlier, budgets, more, cycles } = BT.pickSections(state, t, TODAY, { paid: PICK.paid, suggested: suggestedKey(t), cycles: PICK.cycles, match: x => !q || hay(x).includes(q) });
   [best, same, near, up, earlier].forEach(a => a.forEach(r => SEL.set(r.x.key, r.x))); budgets.forEach(x => SEL.set(x.key, x));
@@ -6506,12 +6564,12 @@ function spUnmatch(sid) {
 }
 function txMatchSheet(id) {
   const t = txnOf(id); if (!t) return;
-  PICK = { id, q: '', paid: false, conf: null, cycles: 3 }; pickerSheet();
+  PICK = { id, q: '', paid: false, conf: null, cycles: 3, month: '' }; pickerSheet();
 }
 function pickerSheet() {
   const t = txnOf(PICK.id); if (!t) return;
   bankSheet(`<div class="pk"><div class="pk-head"><div class="sheet-h"><div><h3>Match to a bill or plan</h3></div>${closeBtn}</div>${sumHTML(t)}
-    <div class="pk-find"><input id="pkq" type="search" placeholder="Search name or amount" aria-label="Search scheduled items" autocomplete="off" value="${esc(PICK.q)}"></div></div>
+    <div class="pk-find"><input id="pkq" type="search" placeholder="Search name or amount" aria-label="Search scheduled items" autocomplete="off" value="${esc(PICK.q)}"></div>${pkMonthsHTML(t)}</div>
     <div class="pk-list" id="pklist">${pkListHTML()}</div></div>`);
 }
 document.addEventListener('input', e => { if (e.target.id === 'pkq') { PICK.q = e.target.value; const l = $('#pklist'); if (l) { l.innerHTML = pkListHTML(); l.scrollTop = 0; } } });
@@ -6542,6 +6600,7 @@ function doMatch(id, x) {
   const ch = x.kind === 'plan' ? { kind: 'plan', pick: { key: x.key, provider: x.provider, merchant: x.name, n: +x.key.split(':')[2], total: p ? p.total : 0, date: x.due } }
     : { kind: x.kind === 'card' ? 'transfer' : 'bill', pick: { key: x.key, name: x.name, date: x.due, kind: x.kind } };
   if (linkedElsewhere(x.key, t)) { toast('That item already has a transaction'); return false; }
+  { const so = state.occ[x.key]; if (so && so.skip) { delete so.skip; delete so.skipped; delete so.paused; } } // a skipped item that was paid after all comes back
   if (state.bank.seen[id]) absorbChange(state, () => revertSeen(id), 'Bank sync');
   closeSheet();
   const ok = txDo(id, ch, '', true);
@@ -6585,6 +6644,7 @@ function likelyAct(act, a) {
     case 'likely-other': likelyTxnSheet(key); break;
     case 'lk-pick': { const t = txnOf(a.dataset.id), x = SEL.get(key); if (!t || !x) break; pickItem(t.id, key, 'lk'); break; }
     case 'pk-pick': pickItem(PICK.id, key, 'pk'); break;
+    case 'pk-month': PICK.month = a.dataset.m || ''; pickerSheet(); { const l = $('#pklist'); if (l) l.scrollTop = 0; } break;
     case 'pk-older': { PICK.cycles += 3; const l = $('#pklist'), top = l ? l.scrollTop : 0; pickerSheet(); { const n = $('#pklist'); if (n) n.scrollTop = top; } break; }
     case 'pk-paid': PICK.paid = !PICK.paid; pickerSheet(); { const l = $('#pklist'); if (l && PICK.paid) l.scrollTop = l.scrollHeight; } break;
     case 'cf-yes': { const c = PICK.conf; if (c) doMatch(c.tid, SEL.get(c.key)); break; }
@@ -6777,6 +6837,7 @@ document.addEventListener('click', async e => {
     case 'greet': greetSheet(); break;
     case 'theme': setTheme(a.dataset.t); break;
     case 'rail': try { localStorage.setItem('budtrack.rail', a.dataset.t); } catch (e) {} railCheck(); render(); break;
+    case 'sound': try { localStorage.setItem('budtrack.sound', a.dataset.t); } catch (e) {} render(); if (a.dataset.t === 'on') { keyTaps(); budSpeak('Sounds on.'); } else if (window.speechSynthesis) speechSynthesis.cancel(); break;
     case 'sv-add': savingsAddSheet(); break;
     case 'sv-on': state.savings.on = true; commit('Savings on'); accountSheet(true); break;
     case 'sv-off': state.savings.on = false; commit('Savings hidden. Your entries are kept.'); accountSheet(true); break;
@@ -6793,6 +6854,9 @@ document.addEventListener('click', async e => {
     case 'svc-icons': state.settings.svcIcons = !svcOn(); commit(state.settings.svcIcons ? 'Service icons on' : 'Service icons off'); break;
     case 'sound': state.settings.sound = state.settings.sound === false; commit(state.settings.sound ? 'Sound on' : 'Sound off'); if (state.settings.sound) chime(); break;
     case 'occ': openOcc(a.dataset.key); break;
+    case 'tx-auto': toast.pin = null; toastDone(); $('#bud').classList.remove('on'); TXUI.filter = 'auto'; TXUI.open = null; TXUI.q = ''; TXUI.bank = ''; if (currentTab() !== 'transactions') location.hash = '#transactions'; else render(); scrollTo(0, 0); break;
+    case 'tx-auto-ok': state.bank.lastAuto = []; TXUI.filter = 'matched'; commit('Thanks for checking'); break;
+    case 'sch-ok': { const k = a.dataset.key; (state.occ[k] || (state.occ[k] = {})).ok = true; commit('Confirmed'); break; }
     case 'spent-list': heroListSheet('spent', a.dataset.r); break;
     case 'tx-range': state.settings.txRange = a.dataset.r === 'month' ? 'month' : 'cycle'; try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} clearTimeout(timer); timer = setTimeout(flush, 600); render(); break;
     case 'due-list': heroListSheet('due'); break;
@@ -6924,7 +6988,7 @@ document.addEventListener('click', async e => {
       commit('Paycheck total saved · ' + fmt(v)); break;
     }
     case 'pay-hand': HEROUI.hand = true; render(); setTimeout(() => { const f = $('#payamt'); if (f) f.focus(); }, 30); break;
-    case 'likely-open': case 'likely-first': case 'likely-yes': case 'likely-no': case 'likely-other': case 'lk-pick': case 'pk-pick': case 'pk-paid': case 'pk-older': case 'cf-yes': case 'cf-back': case 'toast-undo': likelyAct(act, a); break;
+    case 'likely-open': case 'likely-first': case 'likely-yes': case 'likely-no': case 'likely-other': case 'lk-pick': case 'pk-pick': case 'pk-paid': case 'pk-month': case 'pk-older': case 'cf-yes': case 'cf-back': case 'toast-undo': likelyAct(act, a); break;
     case 'toast-x': { const t = $('#toast'); if (t.dataset.pin === '1') toast.pin = null; toastDone(); break; }
     case 'hx-open': case 'hx-add': case 'hx-hide': case 'hx-undo': historyAct(act, a); break;
     case 'bank-read': case 'bank-ok': case 'bank-new': case 'bank-back': case 'bank-skip': case 'bank-pick': bankAct(act, a); break;
@@ -7029,13 +7093,51 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 window.addEventListener('orientationchange', () => { document.documentElement.classList.add('rotating'); onResize(); });
 
 /* ---------- Bud's speech bubble ---------- */
-const BUD_LINES = ['Working on it', 'Updating…', 'On it!', 'Consider it done.', "Let's go!", 'Got it.', 'Saved!', 'Done and done.', 'Nice move.', 'Tracking it.'];
+const BUD_LINES = ['Working on it', 'Updating…', 'On it!', 'Consider it done.', "Let's go!", 'Got it.', 'Saved!', 'Done and done.', 'Nice move.', 'Tracking it.',
+  'Nice, done.', 'All set.', 'Noted.', 'Locked in.', 'Smart move.', 'Easy.', 'Done.', 'Handled.', 'Books updated.', 'Money moves.', 'Another one done.', 'Looking good.', 'On the books.', 'Keeping you on track.', 'Nailed it.'];
+// Bud's sounds on every edit: a short burst of key taps, then Bud says his line out loud. One voice, kept for this phone.
+// Settings, Appearance, Sounds turns both off. Stored in budtrack.sound.
+const soundOn = () => { try { return localStorage.getItem('budtrack.sound') !== 'off'; } catch (e) { return true; } };
+let AUD = null;
+function keyTaps() {
+  try {
+    AUD = AUD || new (window.AudioContext || window.webkitAudioContext)(); if (AUD.state === 'suspended') AUD.resume();
+    const now = AUD.currentTime, len = Math.floor(AUD.sampleRate * 0.03), buf = AUD.createBuffer(1, len, AUD.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6); // a sharp click that dies fast
+    [0, 0.07, 0.13, 0.22].forEach((t, i) => {
+      const src = AUD.createBufferSource(), f = AUD.createBiquadFilter(), g = AUD.createGain();
+      src.buffer = buf; f.type = 'bandpass'; f.frequency.value = [2600, 3200, 2300, 2900][i]; f.Q.value = 1.2; g.gain.value = 0.22;
+      src.connect(f).connect(g).connect(AUD.destination); src.start(now + t);
+    });
+  } catch (e) {}
+}
+const VOICE_PREF = ['Aaron', 'Fred', 'Daniel', 'Alex', 'Samantha', 'Google US English', 'Microsoft Guy', 'Microsoft David'];
+function budVoice() {
+  const all = (window.speechSynthesis && speechSynthesis.getVoices()) || []; if (!all.length) return null;
+  let id = ''; try { id = localStorage.getItem('budtrack.voice') || ''; } catch (e) {}
+  let v = id && all.find(x => x.voiceURI === id);
+  if (!v) { // pick once, then always the same one
+    const en = all.filter(x => /^en[-_]/i.test(x.lang));
+    v = VOICE_PREF.map(n => en.find(x => x.name.startsWith(n))).find(Boolean) || en.find(x => /en[-_]US/i.test(x.lang)) || en[0] || all[0];
+    try { localStorage.setItem('budtrack.voice', v.voiceURI); } catch (e) {}
+  }
+  return v;
+}
+function budSpeak(text) {
+  try {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    const u = new SpeechSynthesisUtterance(String(text).replace(/…/g, '')), v = budVoice();
+    if (v) { u.voice = v; u.lang = v.lang; } u.rate = 1.04; u.pitch = 1.1; u.volume = 0.9;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) {}
+}
+if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', () => speechSynthesis.getVoices()); }
 let budTimer = null, budHover = false, lastLine = '';
 function budHead() {
   const vis = [...document.querySelectorAll('.wm svg.hd')].filter(h => { const r = h.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; });
   return vis[0] || null;
 }
-function budSay(text, ms) {
+function budSay(text, ms, act) {
   const b = $('#bud'), h = budHead();
   if (!h) {
     // Logo scrolled away: Bud pops up in the corner with a mini head.
@@ -7043,7 +7145,8 @@ function budSay(text, ms) {
     b.className = 'bud float on'; b.style.left = b.style.top = b.style.maxWidth = '';
     clearTimeout(budTimer); if (ms) budTimer = setTimeout(() => b.classList.remove('on'), ms); return;
   }
-  b.className = 'bud'; b.innerHTML = '<i class="pf p1"></i><i class="pf p2"></i><i class="pf p3"></i><i class="dot d1"></i><i class="dot d2"></i><span class="bt">' + esc(text) + '</span>';
+  b.className = 'bud' + (act ? ' act' : ''); b.innerHTML = '<i class="pf p1"></i><i class="pf p2"></i><i class="pf p3"></i><i class="dot d1"></i><i class="dot d2"></i><span class="bt">' + esc(text)
+    + (act ? ` <button type="button" class="bud-act" data-action="${esc(act.action)}">${esc(act.label)}</button>` : '') + '</span>';
   const r = h.getBoundingClientRect(), w = Math.min(230, innerWidth - 24);
   b.style.maxWidth = w + 'px';
   const right = r.right + 10 + b.offsetWidth < innerWidth - 8;
@@ -7058,9 +7161,9 @@ function budSay(text, ms) {
   clearTimeout(budTimer);
   if (ms) budTimer = setTimeout(() => { if (!budHover) b.classList.remove('on'); }, ms);
 }
-function budReact() {
-  let l; do { l = BUD_LINES[Math.floor(Math.random() * BUD_LINES.length)]; } while (l === lastLine);
-  lastLine = l; budSay(l, 10000);
+function budLine() { let l; do { l = BUD_LINES[Math.floor(Math.random() * BUD_LINES.length)]; } while (l === lastLine); return lastLine = l; }
+function budReact(line) {
+  const l = typeof line === 'string' ? line : budLine(); budSay(l, 10000);
 }
 document.addEventListener('mouseover', e => {
   const h = e.target.closest && e.target.closest('.wm svg.hd');

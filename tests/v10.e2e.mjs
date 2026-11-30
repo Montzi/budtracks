@@ -8,6 +8,8 @@ import { pw, SHOTS, BASE, iso, addD, step, finish, prep } from './lib.mjs';
 const pickView = async (page, v) => { await page.click('#periodBtn'); await page.click('#periodMenu [data-view="' + v + '"]'); };
 
 const TODAY = iso(new Date()), PAY = addD(TODAY, -2), dayOf = n => +addD(TODAY, n).slice(8);
+// On the last day of a month Nike's 3 of 4, due tomorrow, falls in next month: Month mode cannot show it.
+const EOM = addD(TODAY, 1).slice(5, 7) !== TODAY.slice(5, 7);
 const num = t => +String(t).replace(/[^0-9.\-]/g, '');
 const acct = { id: 'a1', name: 'Checking', last4: '6429', institution: 'Santander', type: 'depository' };
 const tx = (id, amount, desc) => ({ id, date: TODAY, desc, rawDesc: desc, amount, account: acct, status: 'posted', pendingOf: null, counterparty: null, providerCategory: null });
@@ -101,7 +103,7 @@ for (const [w, h] of [[390, 844], [951, 669]]) {
     assert.match(t, /Klarna/); assert.match(t, /Nike/); assert.match(t, /3 of 4/); assert.match(t, /Not paid yet/); assert.match(t, /\$27\.65/);
     assert.doesNotMatch(t, /Best Buy|Zara/);
     await page.click('#sheet [data-action="cat-mode"][data-mode="month"]');
-    t = await page.locator('#sheet').innerText(); assert.match(t, /Nike/); assert.doesNotMatch(t, /Best Buy|Zara/, 'month mode keeps the provider filter');
+    t = await page.locator('#sheet').innerText(); if (!EOM) assert.match(t, /Nike/); assert.doesNotMatch(t, /Best Buy|Zara/, 'month mode keeps the provider filter');
     await closeSheet(page);
     await page.locator('.cat-legend > li[data-g="Pay later"] .lc').click(); await page.waitForFunction(() => document.querySelector('.cat-legend > li[data-g="Pay later"]').classList.contains('sel') && /PAY LATER/.test(document.querySelector('#dn-lbl').textContent)); await page.waitForTimeout(700); await page.waitForFunction(() => document.querySelector('.cat-legend > li[data-g="Pay later"]').classList.contains('sel')); /* let the chip scroller settle */ await page.locator('.cat-legend > li[data-g="Pay later"] .lc').click();
     await page.waitForSelector('#sheet:not([hidden]) .sheet-h');
@@ -109,7 +111,7 @@ for (const [w, h] of [[390, 844], [951, 669]]) {
     assert.match(t, /Pay later/); assert.match(t, /Nike/); assert.match(t, /Best Buy/); assert.match(t, /Afterpay · 2 of 4/); assert.match(t, /Paid/); assert.match(t, /\$77\.65/);
     assert.doesNotMatch(t, /Zara/, 'the new purchase is not a Pay later line');
     if (w === 390) await page.locator('#sheet .sheet').screenshot({ path: SHOTS + '/paylater-sheet-390.png' });
-    await page.click('#sheet [data-action="cat-mode"][data-mode="month"]'); t = await page.locator('#sheet').innerText(); assert.match(t, /Nike/); assert.match(t, /Best Buy/);
+    await page.click('#sheet [data-action="cat-mode"][data-mode="month"]'); t = await page.locator('#sheet').innerText(); if (!EOM) assert.match(t, /Nike/); assert.match(t, /Best Buy/);
     await closeSheet(page);
     if (w === 390) await shot(page, '.ov-donut', 'paylater-390.png');
   });
@@ -123,10 +125,12 @@ for (const [w, h] of [[390, 844], [951, 669]]) {
     assert.equal(await page.locator('#sheet [data-action="cat-mode"][data-mode="month"]').getAttribute('aria-pressed'), 'true', 'Whole month pressed');
     assert.equal(num(await page.locator('#sheet .strip .tile .v').first().innerText()), pl.v, 'sheet total = legend value');
     await closeSheet(page);
-    await page.locator('.cat-legend > li[data-g="Pay later"] .kn', { hasText: 'Klarna' }).click(); await page.waitForSelector('#sheet:not([hidden]) .sheet-h');
-    assert.equal(await page.locator('#sheet [data-action="cat-mode"][data-mode="month"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(num(await page.locator('#sheet .strip .tile .v').first().innerText()), pl.kids.Klarna);
-    await closeSheet(page);
+    if (pl.kids.Klarna) { // on the last day of a month Klarna may have nothing left in the month
+      await page.locator('.cat-legend > li[data-g="Pay later"] .kn', { hasText: 'Klarna' }).click(); await page.waitForSelector('#sheet:not([hidden]) .sheet-h');
+      assert.equal(await page.locator('#sheet [data-action="cat-mode"][data-mode="month"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(num(await page.locator('#sheet .strip .tile .v').first().innerText()), pl.kids.Klarna);
+      await closeSheet(page);
+    }
     await page.click('[data-action="chart-range"][data-r="cycle"]');
   });
   await step(`${w}: Pay later open state is remembered`, async () => {

@@ -3,7 +3,7 @@
 Working rules for anyone (or any Claude session) changing this repo. Keep this file current after every release.
 
 ## Status (2026-11-26)
-- Live release: `budtracks-v77` on https://montzi.github.io/budtracks/
+- Live release: `budtracks-v78` on https://montzi.github.io/budtracks/
 - Worker `budtracks-worker` live on Cloudflare, Plaid **production**.
 - AI: Claude Haiku 5.5 default, Gemini 3.8 Flash optional. Both keys work.
 - Nothing pending.
@@ -73,6 +73,10 @@ Aim: a small change ships in 5 to 8 minutes. The user checks it on the phone and
 - Bank news on Transactions: the sync result goes to `budSay` instead of a toast, 15 s when there is news. Errors stay toasts. Tests read `#bud.on`.
 - Match picker `pkListHTML`: Best match, then this cycle's Budgets, then the rest. Older cycles' budgets are last, under Older budgets.
 - Opening a transaction: `tx-open` rebuilds `#txlist`, then scrolls by the tapped row's shift so it stays put, and refocuses its button with `preventScroll`.
+- Match by month: `pkMonthsHTML` adds Near plus 3 months back to 3 ahead of the line. `PICK.month` set lists everything due that month via `pkMonthHTML`, paid and skipped included. Matching a skipped item clears `skip`, `skipped` and `paused` on that key in `doMatch`.
+- Scheduled payments in Transactions: `schedPays()` lists paid bills, cards and plans from the last 45 days with no `occ.txn` and no entry with `billKey`. `schedRow` shows them among bank lines on their date with Pending. `sch-ok` sets `occ.ok`: the row stays, labeled Confirmed. A matched bank line replaces it.
+- Auto-matched news: the sync collects `autoIds` into `state.bank.lastAuto`. The toast and Bud's bubble get a Review button, action `tx-auto`, that sets `TXUI.filter = 'auto'` with `autoHeadHTML`. `tx-auto-ok` clears the list. `toast(msg, undo, {act})` and `budSay(text, ms, act)` take one action button.
+- Sounds: `commit` plays `keyTaps()` (Web Audio clicks) and `budSpeak(line)` (speech synthesis) when a tap or key press came in the last 1.5 s (`LASTTAP`). `budVoice()` picks a voice once and stores it in `budtrack.voice`. Settings, Appearance, Sounds sets `budtrack.sound`. The bubble says the same `budLine()`. Tests stub both in an init script.
 - Range control: `.tx-rg1` one button on phones, `.seg` in landscape. Tests click `[data-action="tx-range"][data-r="month"]:visible`.
 - iPhone Duo side tabs: `railCheck()` reads `#railprobe`'s env(safe-area-inset-left/right). Portrait with 24 px or more reserved sets `html.rail`. The Tabs setting in Appearance is `budtrack.rail` in localStorage: auto, side or bottom, per phone. Tests fake the column by padding `#railprobe`. The column ends with `.tab-set`, a Settings button shown only there, action `go-settings`. Icons are bottom-aligned, 50 px with 25 px glyphs, 2 px apart, inside a rounded pill on `.tabs-in`. `SETLIT` lights `.tab-set` instead of Income after a Settings tap; a tap on any tab clears it. `.tab-add` is a circled + glyph, 26 px, 1.7 stroke, in a 52 px frosted circle with the pill's background, border and shadow, 12 px above the pill, action `add` type `extra`.
 - Side column pin: `railPin()` runs on scroll. If iOS lets `.tabs` scroll away, it measures the real top and translates it back. `tests/v69.e2e.mjs` fakes the bug with `position: absolute`.
@@ -98,5 +102,6 @@ Aim: a small change ships in 5 to 8 minutes. The user checks it on the phone and
 - Tests run offline: `prep(page)` aborts every request outside localhost, `worker.test` and `cdn.plaid.com`. GitHub's open network let logo services stall page loads.
 - iOS can report safe-area insets after launch with no resize event. `railCheck` runs from a ResizeObserver on `#railprobe i` sized by the insets, on load, pageshow, visibilitychange and timed retries. Never rely on one check at startup.
 - Updates: GitHub Pages caches the page for 10 minutes and iOS often resumes the app instead of reopening it. `sw.js` fetches the page with `cache: 'no-cache'`; the page calls `reg.update()` on visibilitychange and reloads once on `controllerchange` unless a sheet or chat is open. `scripts/check-update.mjs` checks this with a real service worker.
+- Date-relative fixtures break on the last day of a month: a payment due tomorrow falls in next month. `tests/v10.e2e.mjs` checks `EOM`.
 - Plaid Trial caps at 10 bank logins and removing one does not free a slot.
 - Teller shut down its API; Plaid replaced it.

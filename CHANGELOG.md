@@ -2,6 +2,12 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v78
+- Edits play a short key tap sound and Bud says his line out loud, always in the same voice. More lines. Settings, Appearance, Sounds turns it off.
+- Transactions lists scheduled bills and plans the app counts as paid, on their date, with a Pending label. Confirm it, or a matched bank line replaces it.
+- The "matched automatically" news has a Review button. It opens just those transactions to check or undo.
+- Match has month chips, 3 months back to 3 ahead. A month lists everything due in it, skipped items included. Matching a skipped item brings it back as paid.
+
 ## v77
 - Opening or closing a transaction keeps it in place. The screen no longer jumps.
 
