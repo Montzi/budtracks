@@ -2957,13 +2957,13 @@ function party() {
   document.querySelectorAll('.brandbar').forEach(h => h.classList.add('party'));
   clearTimeout(partyTimer); partyTimer = setTimeout(() => document.querySelectorAll('.brandbar').forEach(h => h.classList.remove('party')), 10000);
 }
-let LASTTAP = 0; ['pointerdown', 'keydown'].forEach(e => addEventListener(e, () => { LASTTAP = Date.now(); }, true));
+let LASTTAP = 0; ['pointerdown', 'keydown', 'touchend'].forEach(e => addEventListener(e, () => { LASTTAP = Date.now(); try { audioWake(); } catch (x) {} }, true));
 function commit(msg, o) {
   try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {}
   clearTimeout(timer); timer = setTimeout(flush, 600);
   render();
   // Sounds only for your own edits: a tap or key press in the last 1.5 s. Syncs and startup stay quiet.
-  let line; try { line = budLine(); if (Date.now() - LASTTAP < 1500 && soundOn()) { keyTaps(); setTimeout(() => budSpeak(line), 280); } } catch (e) {}
+  let line; try { line = budLine(); if (Date.now() - LASTTAP < 4000 && soundOn()) { keyTaps(); setTimeout(() => budSpeak(line), 280); } } catch (e) {}
   requestAnimationFrame(() => budReact(line)); party();
   if (msg) toast(msg, null, o);
 }
@@ -4247,7 +4247,7 @@ function openForm(type, id, extra) {
     }
   }
   addIconChooser($('#form')); addUnderField($('#form'));
-  if (type === 'extra') { const bt = txf ? txnOf(txf) : item.bank ? txnOf(item.bank) : null; addLogoField($('#form'), bt ? cleanMerchant(bt) : item.desc); addCatSpent($('#form'), isNew); }
+  if (type === 'extra') { const bt = txf ? txnOf(txf) : item.bank ? txnOf(item.bank) : null; addCatSpent($('#form'), isNew); addLogoField($('#form'), bt ? cleanMerchant(bt) : item.desc); } // the logo goes right after What was it, before the spending box
   setTimeout(() => { const first = $('#form input[type="text"]'); if (first && isNew && window.matchMedia('(min-width:700px)').matches) first.focus(); }, 50);
 }
 // Under the category in the spending form: what that category has spent so far this pay cycle, or this month.
@@ -4275,7 +4275,8 @@ function catSpentHTML(form, isNew) {
 }
 function addCatSpent(form, isNew) {
   if (!form || !form.elements.category) return;
-  const at = (form.elements.newcat && form.elements.newcat.closest('label')) || form.elements.category.closest('label'); if (!at) return;
+  // After the Note / What was it row, so the paired half-width fields keep their places.
+  const at = (form.elements.desc && form.elements.desc.closest('label')) || (form.elements.newcat && form.elements.newcat.closest('label')) || form.elements.category.closest('label'); if (!at) return;
   at.insertAdjacentHTML('afterend', '<div class="cat-so" id="catso" aria-live="polite"></div>');
   const box = $('#catso'), upd = () => { const h = catSpentHTML(form, isNew); box.innerHTML = h; box.hidden = !h; };
   form.elements.category.addEventListener('change', upd); if (form.elements.amount) form.elements.amount.addEventListener('input', upd);
@@ -6100,10 +6101,12 @@ function manualLogo(x, size) {
   const t = { id: '', counterparty: x.desc || '', description: x.desc || '', amount: x.amount };
   return merchLogo(t, size, true) || `<span class="slogo slogo-cat" style="--s:${size || 28}px;--cc:${catColor(x.category || 'Other')}" aria-hidden="true">${catIcon(x.category || 'Other')}</span>`;
 }
-function shotWaitHTML() {
-  const cut = BT.addDays(TODAY, -60), l = (state.spends || []).filter(x => x && !x.bank && x.note !== 'Bank sync' && (x.shot || x.mine) && x.date >= cut).sort((a, b) => a.date < b.date ? 1 : -1);
+function shotWaitHTML(q) {
+  // While searching, every entry you added by hand that no bank line backs is searched, of any date.
+  const cut = BT.addDays(TODAY, -60), l = (state.spends || []).filter(x => x && !x.bank && x.note !== 'Bank sync' && (q ? spendHay(x).includes(q) : (x.shot || x.mine) && x.date >= cut))
+    .sort((a, b) => a.date < b.date ? 1 : -1).slice(0, q ? 60 : 1e9);
   if (!l.length) return '';
-  return `<div class="shot-wait"><div class="tx-day">Added by you</div>${l.map(x => `<button type="button" class="tx-main shot-w" data-action="edit" data-type="extra" data-id="${esc(x.id)}">${manualLogo(x, 28)}<span class="tx-l"><b>${esc(x.desc || x.category)}</b><span class="tx-s">${md(x.date)} · ${esc(x.category)}${x.shot && x.shot.pending ? ' <span class="pill soft">Pending</span>' : ''}</span>${x.note && x.note !== 'Bank sync' ? `<span class="nlabel">${esc(x.note)}</span>` : ''}</span><span class="tx-r"><span class="amt">${fmt(x.amount)}</span>${x.billKey ? `<span class="tag shot ok">${ICON.check || ''}Paid ${esc(x.billName || 'bill')}</span>` : x.shot ? shotTag('waiting') : ''}</span></button>`).join('')}</div>`;
+  return `<div class="shot-wait"><div class="tx-day">${q ? 'Your entries' : 'Added by you'}</div>${l.map(x => `<button type="button" class="tx-main shot-w" data-action="edit" data-type="extra" data-id="${esc(x.id)}">${manualLogo(x, 28)}<span class="tx-l"><b>${esc(x.desc || x.category)}</b><span class="tx-s">${md(x.date)} · ${esc(x.category)}${x.shot && x.shot.pending ? ' <span class="pill soft">Pending</span>' : ''}</span>${x.note && x.note !== 'Bank sync' ? `<span class="nlabel">${esc(x.note)}</span>` : ''}</span><span class="tx-r"><span class="amt">${fmt(x.amount)}</span>${x.billKey ? `<span class="tag shot ok">${ICON.check || ''}Paid ${esc(x.billName || 'bill')}</span>` : x.shot ? shotTag('waiting') : ''}</span></button>`).join('')}</div>`;
 }
 // A transaction that already has a decision (seen) never waits in the review list. Review rows whose pending twin was decided
 // inherit that decision. Runs on load and after every sync; the Transactions chip also prefers seen over the inbox.
@@ -6337,11 +6340,17 @@ const txSorted = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount
 // Lines waiting for a decision. One list feeds the "To review" section, the tab badge, the Overview bar and the app badge.
 const reviewLines = () => Object.values(state.bank.txns || {}).filter(t => t && t.date && txStatus(t).f === 'review');
 const reviewCount = () => { try { return reviewLines().length; } catch (e) { return 0; } };
+// What the search box looks through: name, bank text, category or match, note, amount, account and date.
+function txHay(t) {
+  const st = txStatus(t), a = Math.abs(t.amount), n = (state.bank.notes || {})[t.id] || '';
+  return [cleanMerchant(t), t.desc, st.label, st.r && st.r.what, n, a.toFixed(2), fmt(a), acctDots(t), t.account && t.account.institution, md(t.date), lng(t.date)].filter(Boolean).join(' ').toLowerCase();
+}
+const spendHay = x => [x.desc, x.category, x.note, x.billName, x.amount.toFixed(2), fmt(x.amount), md(x.date), lng(x.date)].filter(Boolean).join(' ').toLowerCase();
 function txList(only) {
   const q = TXUI.q.trim().toLowerCase();
   return Object.values(state.bank.txns).filter(t => t && t.date).filter(t => {
     if (TXUI.bank && txBankKey(t) !== TXUI.bank) return false;
-    if (q && !(cleanMerchant(t) + ' ' + (t.desc || '')).toLowerCase().includes(q)) return false;
+    if (q && !txHay(t).includes(q)) return false;
     const f = txStatus(t).f;
     if (only === 'review') return f === 'review';
     if (TXUI.filter === 'auto') return (state.bank.lastAuto || []).includes(t.id);
@@ -6393,7 +6402,7 @@ function txReviewHTML() {
 }
 function txListHTML() {
   const all = txList(), shown = all.slice(0, TXUI.limit), rev = TXUI.filter === 'auto' ? autoHeadHTML(all.length) : txReviewHTML();
-  const shots = TXUI.filter === 'all' && !TXUI.q && !TXUI.bank ? shotWaitHTML() : '';
+  const shots = TXUI.filter === 'all' && !TXUI.bank ? shotWaitHTML(TXUI.q.trim().toLowerCase()) : '';
   // Scheduled payments sit among the bank lines on their date, after that day's bank lines.
   const more = all.length > shown.length, last = shown.length ? shown[shown.length - 1].date : '';
   const sched = TXUI.filter === 'all' && !TXUI.bank ? schedPays().filter(x => !more || x.date >= last) : [];
@@ -6413,7 +6422,7 @@ function autoHeadHTML(n) {
 function schedPays() {
   const occ = state.occ || {}, q = TXUI.q.trim().toLowerCase(), mine = new Set((state.spends || []).filter(x => x && x.billKey).map(x => x.billKey));
   return BT.occurrences(state, { start: BT.addDays(TODAY, -45), end: BT.addDays(TODAY, 1), view: state.settings.view }, TODAY)
-    .filter(x => ['bill', 'card', 'plan'].includes(x.kind) && x.paid && x.date <= TODAY && !(occ[x.key] && occ[x.key].txn) && !mine.has(x.key) && (!q || x.name.toLowerCase().includes(q)));
+    .filter(x => ['bill', 'card', 'plan'].includes(x.kind) && x.paid && x.date <= TODAY && !(occ[x.key] && occ[x.key].txn) && !mine.has(x.key) && (!q || [x.name, x.category, kindText(x), x.amount.toFixed(2), fmt(x.amount)].join(' ').toLowerCase().includes(q)));
 }
 function schedRow(x) {
   OCC.set(x.key, x); const ok = state.occ[x.key] && state.occ[x.key].ok;
@@ -6437,7 +6446,7 @@ function viewTransactions() {
   const TXS = txSummaryHTML();
   return `<div class="stack"><section class="card tx-card"><h2 class="sr-only">Transactions</h2><header class="card-h tx-sum">${TXS.btn}<div class="tx-hb">${TXS.seg}${bankReady() ? `<button type="button" class="icon-btn" data-action="shot-open" aria-label="Add from photo or screenshot">${ICON.camera}</button>` : ''}<button type="button" class="icon-btn" data-action="add" data-type="extra" aria-label="Add spending">${ICON.plus}</button>${bankReady() ? `<button type="button" class="icon-btn tx-sync${syncBusy() ? ' spinning' : ''}" data-action="bk-sync" aria-label="Sync"${syncBusy() || BANKUI.rowBusy ? ' disabled' : ''}${syncBusy() ? ' aria-busy="true"' : ''}>${ICON.refresh}</button>` : ''}</div></header>
     <div class="tx-filters"><div class="chips tx-chips" role="group" aria-label="Show">${F.map(([v, l]) => `<button class="chip" data-action="tx-filter" data-f="${v}" aria-pressed="${TXUI.filter === v}">${esc(l)}</button>`).join('')}</div>
-      <div class="tx-find"><input id="txq" type="search" placeholder="Search merchant" value="${esc(TXUI.q)}" aria-label="Search transactions" autocomplete="off">${banks.length > 1 ? `<select id="txbank" aria-label="Bank filter"><option value="">All banks</option>${banks.map(b => `<option value="${esc(b)}"${TXUI.bank === b ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>` : ''}</div></div>
+      <div class="tx-find"><input id="txq" type="search" placeholder="Search name, category or amount" value="${esc(TXUI.q)}" aria-label="Search transactions" autocomplete="off">${banks.length > 1 ? `<select id="txbank" aria-label="Bank filter"><option value="">All banks</option>${banks.map(b => `<option value="${esc(b)}"${TXUI.bank === b ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>` : ''}</div></div>
     <div id="txlist" class="tx-list">${txListHTML()}</div></section></div>`;
 }
 document.addEventListener('input', e => { if (e.target.id === 'txq') { TXUI.q = e.target.value; TXUI.limit = 60; const l = $('#txlist'); if (l) l.innerHTML = txListHTML(); } });
@@ -7163,17 +7172,35 @@ const BUD_LINES = ['Working on it', 'Updating…', 'On it!', 'Consider it done.'
 const soundOn = () => { try { return localStorage.getItem('budtrack.sound') !== 'off'; } catch (e) { return true; } };
 let AUD = null;
 let CLIPWARM = false;
+// A mechanical keyboard: each key is a sharp click (the switch) and a low thock (the keycap bottoming out). 5 to 6 keys, uneven like real typing.
 function keyTaps() {
   try {
     AUD = AUD || new (window.AudioContext || window.webkitAudioContext)(); if (AUD.state === 'suspended') AUD.resume();
     if (!CLIPWARM) { CLIPWARM = true; VOICE_CLIPS.forEach(c => clipLoad(c).catch(() => {})); } // fetch Bud's clips once, after the first sound
-    const now = AUD.currentTime, len = Math.floor(AUD.sampleRate * 0.03), buf = AUD.createBuffer(1, len, AUD.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6); // a sharp click that dies fast
-    [0, 0.07, 0.13, 0.22].forEach((t, i) => {
-      const src = AUD.createBufferSource(), f = AUD.createBiquadFilter(), g = AUD.createGain();
-      src.buffer = buf; f.type = 'bandpass'; f.frequency.value = [2600, 3200, 2300, 2900][i]; f.Q.value = 1.2; g.gain.value = 0.22;
-      src.connect(f).connect(g).connect(AUD.destination); src.start(now + t);
-    });
+    const sr = AUD.sampleRate, noise = (sec, pow) => { const n = Math.floor(sr * sec), b = AUD.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, pow); return b; };
+    const click = noise(0.012, 3), thock = noise(0.06, 4), out = AUD.createGain(); out.gain.value = 0.5; out.connect(AUD.destination);
+    const keys = 5 + (Math.random() < 0.5 ? 1 : 0); let t = AUD.currentTime + 0.005;
+    for (let k = 0; k < keys; k++) {
+      const v = 0.8 + Math.random() * 0.4;
+      const c = AUD.createBufferSource(), cf = AUD.createBiquadFilter(), cg = AUD.createGain();
+      c.buffer = click; cf.type = 'highpass'; cf.frequency.value = 2800 + Math.random() * 900; cg.gain.value = 0.35 * v;
+      c.connect(cf).connect(cg).connect(out); c.start(t);
+      const h = AUD.createBufferSource(), hf = AUD.createBiquadFilter(), hg = AUD.createGain();
+      h.buffer = thock; hf.type = 'bandpass'; hf.frequency.value = 700 + Math.random() * 350; hf.Q.value = 2.2; hg.gain.value = 0.9 * v;
+      h.connect(hf).connect(hg).connect(out); h.start(t + 0.008);
+      const o = AUD.createOscillator(), og = AUD.createGain(); o.type = 'sine'; o.frequency.value = 150 + Math.random() * 40;
+      og.gain.setValueAtTime(0.0001, t + 0.008); og.gain.exponentialRampToValueAtTime(0.25 * v, t + 0.012); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      o.connect(og).connect(out); o.start(t + 0.008); o.stop(t + 0.06);
+      t += 0.055 + Math.random() * 0.06;
+    }
+  } catch (e) {}
+}
+// iPhone only lets a page make sound once a tap has started it. Wake the audio on every tap, so sounds that come a moment later still play.
+function audioWake() {
+  try {
+    if (!soundOn()) return;
+    AUD = AUD || new (window.AudioContext || window.webkitAudioContext)(); if (AUD.state !== 'running') AUD.resume();
+    if (!audioWake.done) { const b = AUD.createBufferSource(); b.buffer = AUD.createBuffer(1, 1, AUD.sampleRate); b.connect(AUD.destination); b.start(0); audioWake.done = true; }
   } catch (e) {}
 }
 const VOICE_PREF = ['Aaron', 'Fred', 'Daniel', 'Alex', 'Samantha', 'Google US English', 'Microsoft Guy', 'Microsoft David'];

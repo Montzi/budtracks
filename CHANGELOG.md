@@ -2,6 +2,11 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v82
+- Transactions search finds categories, amounts, banks, notes and your own entries of any date.
+- Key taps sound like a mechanical keyboard. Sounds wake on your tap, so iPhone plays them after saves that take a moment.
+- The spending box sits below Note and What was it, so the form layout stays as before.
+
 ## v81
 - Adding spending shows what that category has spent this pay cycle, with the budget and what is left after this entry. A button shows this month instead.
 
