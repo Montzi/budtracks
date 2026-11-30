@@ -3,7 +3,7 @@
 Working rules for anyone (or any Claude session) changing this repo. Keep this file current after every release.
 
 ## Status (2026-11-26)
-- Live release: `budtracks-v84` on https://montzi.github.io/budtracks/
+- Live release: `budtracks-v85` on https://montzi.github.io/budtracks/
 - Worker `budtracks-worker` live on Cloudflare, Plaid **production**.
 - AI: Claude Haiku 5.5 default, Gemini 3.8 Flash optional. Both keys work.
 - Nothing pending.
@@ -83,7 +83,8 @@ Aim: a small change ships in 5 to 8 minutes. The user checks it on the phone and
 - Row stays put: every tx action except tx-open and the list filters runs through `rowKeeper(a)` in the main switch. It puts the row back now, on the next frame and at 120 ms, because iPhone jumps to the top when the tapped button disappears, then refocuses the row with `preventScroll`. `tests/v83.e2e.mjs` fakes the jump.
 - Match with plan: `isPlanLine(t)` (Klarna, Afterpay, PayPal with plans set up) puts `tx-mplan` first in the row. It opens the picker with `PICK.plans` = provider; `planPickHTML` lists that provider's payments 3 months back to 3 ahead. `pk-allpicks` shows everything.
 - `planRescue()` runs once (`settings.planRescue`) on open: Skipped plan provider lines that fit one plan's payment within 5 days are matched and added to `bank.lastAuto`, with a Review toast.
-- Subscriptions under a second category: a bill's `alsoCat` (form field Also show under, shown by `subField` only for subscriptions). `subLinks(items)` lists them; `legendHTML(groups, total, links)` adds them to that group's shown sum and as `From Subscriptions` rows, and groups with only links as `.lg-only`. Slices, percentages and the chart total use only `g.value`, so the money counts once. `catDetail` adds them to the category's total and lists them.
+- A bill under a second category: any bill's `alsoCat` (form field Also show under). `subLinks(items)` lists them with `src` = the bill's own chart group; `legendHTML(groups, total, links)` adds them to the target group's shown sum as `From <src>` rows, and groups with only links as `.lg-only`. Slices, percentages and the chart total use only `g.value`, so the money counts once. `catDetail` adds them to the category's total and lists them.
+- Categories: `BT.UTIL_CATS` sit under the Bills & Utilities group. cats-v6 (`BT.migrateCats6`) renames Phone & Internet to Phone and moves Utilities there from Home. `BT.renameCat(o, from, to)` renames a category or group everywhere: lists, `catParents`, items and `alsoCat`, rules, inbox, icons, legend state. Category manager names are buttons, action `cat-rename`, form `#catrename`. `catFixed` keeps Other and Subscriptions.
 - Range control: `.tx-rg1` one button on phones, `.seg` in landscape. Tests click `[data-action="tx-range"][data-r="month"]:visible`.
 - iPhone Duo side tabs: `railCheck()` reads `#railprobe`'s env(safe-area-inset-left/right). Portrait with 24 px or more reserved sets `html.rail`. The Tabs setting in Appearance is `budtrack.rail` in localStorage: auto, side or bottom, per phone. Tests fake the column by padding `#railprobe`. The column ends with `.tab-set`, a Settings button shown only there, action `go-settings`. Icons are bottom-aligned, 50 px with 25 px glyphs, 2 px apart, inside a rounded pill on `.tabs-in`. `SETLIT` lights `.tab-set` instead of Income after a Settings tap; a tap on any tab clears it. `.tab-add` is a circled + glyph, 26 px, 1.7 stroke, in a 52 px frosted circle with the pill's background, border and shadow, 12 px above the pill, action `add` type `extra`.
 - Side column pin: `railPin()` runs on scroll. If iOS lets `.tabs` scroll away, it measures the real top and translates it back. `tests/v69.e2e.mjs` fakes the bug with `position: absolute`.

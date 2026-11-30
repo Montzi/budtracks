@@ -18,26 +18,41 @@ const oldState = over => Object.assign({
   spends: [], bills: [], plans: [], perPeriod: [], cards: [], bank: { rules: {}, inbox: [] }
 }, over || {});
 
-test('CAT_TREE has no "Bills & Finance"; Phone & Internet, Loans, Taxes and Fees are groups', () => {
+test('CAT_TREE has no "Bills & Finance"; Bills & Utilities holds the utilities; Loans, Taxes and Fees are groups', () => {
   const tops = BT.CAT_TREE.map(x => x[0]);
-  assert.ok(!tops.includes('Bills & Finance'));
-  ['Phone & Internet', 'Loans', 'Taxes', 'Fees'].forEach(g => { assert.ok(tops.includes(g), g); assert.deepEqual(BT.CAT_TREE.find(x => x[0] === g)[1], []); });
+  assert.ok(!tops.includes('Bills & Finance') && !tops.includes('Phone & Internet'));
+  ['Loans', 'Taxes', 'Fees'].forEach(g => { assert.ok(tops.includes(g), g); assert.deepEqual(BT.CAT_TREE.find(x => x[0] === g)[1], []); });
+  assert.deepEqual(BT.CAT_TREE.find(x => x[0] === 'Bills & Utilities')[1], BT.UTIL_CATS);
   assert.equal(tops.at(-1), 'Other');
-  assert.equal(BT.DEFAULT_PARENT['Phone & Internet'], undefined);
+  assert.equal(BT.DEFAULT_PARENT.Phone, 'Bills & Utilities'); assert.equal(BT.DEFAULT_PARENT.Utilities, 'Bills & Utilities');
 });
 
-test('cats-v5: children of Bills & Finance become their own groups; the unused old group is removed', () => {
-  const o = BT.migrateCats5(oldState());
-  ['Phone & Internet', 'Loans', 'Taxes', 'Fees'].forEach(c => { assert.ok(!(c in o.catParents), c + ' mapping removed'); assert.equal(BT.parentOf(o, c), c); });
-  assert.equal(o.catParents['Bank charges'], 'Bank charges', 'a user category under the old group becomes its own group');
-  assert.equal(BT.parentOf(o, 'Bank charges'), 'Bank charges');
-  const ps = BT.parentNames(o);
-  ['Phone & Internet', 'Loans', 'Taxes', 'Fees', 'Bank charges'].forEach(g => assert.ok(ps.includes(g), g));
-  assert.ok(!ps.includes('Bills & Finance')); assert.equal(ps.at(-1), 'Other');
-  assert.ok(!o.categories.includes('Bills & Finance') && !o.billCats.includes('Bills & Finance'));
-  assert.equal(BT.parentOf(o, 'Groceries'), 'Food'); assert.equal(BT.parentOf(o, 'Gas'), 'Transportation');
-  // Running it again changes nothing.
-  assert.deepEqual(BT.migrateCats5(clone(o)), o);
+test('cats-v5 then v6: Bills & Finance splits; Phone & Internet becomes Phone under Bills & Utilities', () => {
+  const s = BT.migrateCats5(oldState()); BT.migrateCats6(s);
+  ['Loans', 'Taxes', 'Fees'].forEach(c => { assert.ok(!(c in s.catParents), c + ' mapping removed'); assert.equal(BT.parentOf(s, c), c); });
+  assert.ok(!s.billCats.includes('Phone & Internet') && s.billCats.includes('Phone'), 'renamed');
+  assert.equal(BT.parentOf(s, 'Phone'), 'Bills & Utilities');
+  BT.UTIL_CATS.forEach(c => assert.ok(s.billCats.includes(c) || s.categories.includes(c), c + ' added'));
+  assert.equal(s.catParents['Bank charges'], 'Bank charges', 'a user category under the old group becomes its own group');
+  const ps = BT.parentNames(s);
+  ['Bills & Utilities', 'Loans', 'Taxes', 'Fees', 'Bank charges'].forEach(g => assert.ok(ps.includes(g), g));
+  assert.ok(!ps.includes('Bills & Finance') && !ps.includes('Phone & Internet')); assert.equal(ps.at(-1), 'Other');
+  assert.ok(!s.categories.includes('Bills & Finance') && !s.billCats.includes('Bills & Finance'));
+  assert.equal(BT.parentOf(s, 'Groceries'), 'Food'); assert.equal(BT.parentOf(s, 'Gas'), 'Transportation');
+  const again = clone(s); BT.migrateCats6(again); assert.deepEqual(again, s, 'running v6 again changes nothing');
+});
+
+test('renameCat moves a category and a group everywhere', () => {
+  const s = BT.migrateCats5(oldState()); BT.migrateCats6(s);
+  s.bills = [{ id: 'b', category: 'Phone', alsoCat: 'Gas' }]; s.spends = [{ id: 'x', category: 'Gas' }]; s.bank = { rules: { shell: 'Gas' }, inbox: [{ category: 'Gas' }] }; s.icons = { Gas: 'fuel' };
+  BT.renameCat(s, 'Gas', 'Fuel');
+  assert.ok(s.categories.includes('Fuel') && !s.categories.includes('Gas'));
+  assert.equal(s.spends[0].category, 'Fuel'); assert.equal(s.bills[0].alsoCat, 'Fuel'); assert.equal(s.bank.rules.shell, 'Fuel'); assert.equal(s.bank.inbox[0].category, 'Fuel'); assert.equal(s.icons.Fuel, 'fuel');
+  assert.equal(BT.parentOf(s, 'Fuel'), 'Transportation', 'keeps its group');
+  BT.renameCat(s, 'Transportation', 'Car');
+  assert.equal(BT.parentOf(s, 'Fuel'), 'Car'); assert.ok(BT.parentNames(s).includes('Car') && !BT.parentNames(s).includes('Transportation'));
+  BT.renameCat(s, 'Bills & Utilities', 'Utilities & Bills');
+  assert.equal(BT.parentOf(s, 'Phone'), 'Utilities & Bills'); assert.equal(BT.parentOf(s, 'Electricity'), 'Utilities & Bills');
 });
 
 test('cats-v5: "Bills & Finance" still in use stays, as its own group', () => {

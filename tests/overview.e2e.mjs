@@ -74,7 +74,7 @@ const heroNeeds = page => page.locator('.lad.l2 .v').innerText().then(num);
     const food = groups.find(g => g.g === 'Food'); assert.ok(food, 'Food group');
     assert.equal(food.v, FOOD); assert.ok(food.open); assert.deepEqual(food.kids.slice().sort(), ['Coffee', 'Food', 'Groceries', 'Snacks & Drinks', 'Takeout Food']);
     assert.ok(groups.filter(g => g.g !== 'Food').every(g => !g.open), 'other groups collapsed');
-    assert.ok(groups.some(g => g.g === 'Home' && g.kids.includes('Housing') && g.kids.includes('Utilities')), 'bills roll up under Home');
+    assert.ok(groups.some(g => g.g === 'Home' && g.kids.includes('Housing')) && groups.some(g => g.g === 'Bills & Utilities' && g.kids.includes('Utilities')), 'Housing under Home, Utilities under Bills & Utilities'); // v85
     assert.ok(groups.some(g => g.g === 'Subscriptions' && g.kids.includes('Subscriptions')), 'subscriptions are their own chart group');
     // The Visa minimum used to be the only "Other" item; card payments now have their own Credit cards group.
     assert.ok(groups.some(g => g.g === 'Credit cards' && g.kids.includes('Visa') && !g.open), 'card payments under Credit cards (collapsed)');

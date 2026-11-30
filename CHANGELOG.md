@@ -2,6 +2,11 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v85
+- New group Bills & Utilities: Utilities, Electricity, Water, Home Gas, Internet, Home Internet and Phone. Phone & Internet is now Phone.
+- Any bill can also show under another category, marked From its own group, counted once in totals.
+- Tap a category or group name in Settings, Categories to rename it.
+
 ## v84
 - A subscription can also show under another category, like a car wash under Transportation. It is added there, marked From Subscriptions, and counted once in totals.
 - Key taps use your recorded keyboard sound, trimmed to half a second.

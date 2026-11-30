@@ -83,7 +83,7 @@ async function newPage(w, h, o) {
   await page.evaluate(([fx, extra]) => {
     const s = JSON.parse(localStorage.getItem('budtrack.v1'));
     const f = JSON.parse(fx); Object.assign(s, f); Object.assign(s.settings, f.settings, extra || {});
-    s.imports = (s.imports || []).filter(k => k !== 'cats-v5');   // an older user: the split has not run yet
+    s.imports = (s.imports || []).filter(k => k !== 'cats-v5' && k !== 'cats-v6');   // an older user: the splits have not run yet
     localStorage.setItem('budtrack.v1', JSON.stringify(s)); localStorage.setItem('budtrack.bankkey', 'secret-device-key-123');
   }, [JSON.stringify(fixture()), o.settings]);
   await page.evaluate(h => history.replaceState(null, '', location.pathname + h), o.hash || ''); await page.reload({ waitUntil: 'load' }); // one load: see v12
@@ -103,14 +103,14 @@ const openCats = async page => { await page.goto(BASE + '#income'); await page.w
 /* ---------- 1. Categories: the split, sub-items, pickers, chart ---------- */
 {
   const { ctx, page, errs } = await newPage(390, 844, { dark: true, hash: '#income' });
-  await step('cats-v5: Phone & Internet, Loans, Taxes, Fees are groups; unused "Bills & Finance" is gone', async () => {
+  await step('cats-v5 and v6: Bills & Utilities, Loans, Taxes, Fees are groups; unused "Bills & Finance" is gone', async () => {
     const s = await getState(page);
     assert.ok(s.imports.includes('cats-v5'));
     assert.ok(!Object.values(s.catParents).includes('Bills & Finance'), JSON.stringify(s.catParents));
     assert.ok(!s.categories.includes('Bills & Finance') && !s.billCats.includes('Bills & Finance'));
     await openCats(page);
-    const heads = await page.locator('.cat-gh > span').allInnerTexts();
-    ['Phone & Internet', 'Loans', 'Taxes', 'Fees'].forEach(g => assert.ok(heads.some(h => h.toLowerCase() === g.toLowerCase()), g + ' in ' + heads));
+    const heads = await page.locator('.cat-gh > span, .cat-gh > .cat-ghn').allInnerTexts();
+    ['Bills & Utilities', 'Loans', 'Taxes', 'Fees'].forEach(g => assert.ok(heads.some(h => h.toLowerCase() === g.toLowerCase()), g + ' in ' + heads));
     assert.ok(!heads.some(h => /bills & finance/i.test(h)));
     // An empty group can be moved; its select says "Own group".
     assert.equal(await page.locator('select.cat-par[data-cat="Fees"]').inputValue(), 'Fees');
@@ -134,7 +134,7 @@ const openCats = async page => { await page.goto(BASE + '#income'); await page.w
   });
   await step('any category can be moved under any group, user groups included; and back to its own group', async () => {
     const opts = await page.locator('select.cat-par[data-cat="Gas"] option').allInnerTexts();
-    ['Pets', 'Phone & Internet', 'Loans', 'Taxes', 'Fees', 'Food', 'Other'].forEach(g => assert.ok(opts.includes(g), g + ' in ' + opts));
+    ['Pets', 'Bills & Utilities', 'Loans', 'Taxes', 'Fees', 'Food', 'Other'].forEach(g => assert.ok(opts.includes(g), g + ' in ' + opts));
     await page.selectOption('select.cat-par[data-cat="Fees"]', 'Home');
     let s = await getState(page); assert.equal(s.catParents.Fees, 'Home');
     assert.ok(!(await page.locator('.cat-gh > span').allInnerTexts()).some(h => h.toLowerCase() === 'fees'), 'Fees no longer a group');
@@ -150,7 +150,7 @@ const openCats = async page => { await page.goto(BASE + '#income'); await page.w
     if (await page.locator('#f-newcat').count() === 0) { await page.click('.kind-seg [data-type="extra"]'); await page.waitForSelector('#f-newcat'); }
     const groups = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#f-category optgroup')].map(g => [g.label, [...g.children].map(o => o.value)])));
     assert.deepEqual(groups.Pets, ['Pets', 'Vet']); assert.ok(groups.Transportation.includes('Toll tags')); assert.ok(!('Bills & Finance' in groups));
-    assert.deepEqual(groups['Phone & Internet'], ['Phone & Internet']);
+    assert.ok(groups['Bills & Utilities'].includes('Phone') && !('Phone & Internet' in groups)); // v85: Phone & Internet is Phone
     assert.ok(await page.locator('.nc-under').isHidden(), 'hidden until a name is typed');
     await page.fill('#f-newcat', 'Dog food'); assert.ok(await page.locator('.nc-under').isVisible());
     const underOpts = await page.locator('#f-newpar option').allInnerTexts(); assert.equal(underOpts[0], 'None (own group)'); assert.ok(underOpts.includes('Pets'));
@@ -168,7 +168,7 @@ const openCats = async page => { await page.goto(BASE + '#income'); await page.w
     assert.match(await page.locator('.cat-legend li[data-g="Pets"] .lg-kids').innerText(), /Vet[\s\S]*Dog food|Dog food[\s\S]*Vet/);
     assert.match(await page.locator('.cat-legend li[data-g="Transportation"] .lg-kids').innerText(), /Toll tags/);
     assert.equal(await page.locator('.cat-legend li[data-g="Bills & Finance"]').count(), 0);
-    assert.equal(await page.locator('.cat-legend li[data-g="Phone & Internet"]').count(), 1, 'Phone bill rolls up to its own group');
+    assert.equal(await page.locator('.cat-legend li[data-g="Bills & Utilities"]').count(), 1, 'Phone bill rolls up to Bills & Utilities');
   });
   assert.deepEqual(errs, [], 'page errors (categories)');
   await ctx.close();

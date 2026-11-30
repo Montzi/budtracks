@@ -113,12 +113,12 @@ const SHELL = { id: 'g1', desc: 'Shell', category: 'Gas', amount: 40, date: addD
     assert.match(await page.locator('#sheet .strip .tile .v').first().innerText(), /\$70\.00/);
     await page.click('#sheet .sheet-h [data-action="close"]');
   });
-  await step('the bill form offers Also show under only for subscriptions', async () => {
+  await step('the bill form offers Also show under', async () => {
     await page.evaluate(() => { location.hash = '#bills'; }); await page.waitForSelector('[data-action="edit"][data-type="bill"][data-id="wash"], .row[data-id="wash"]');
     await page.locator('[data-type="bill"][data-id="wash"]').first().click(); await page.waitForSelector('#form');
     assert.equal(await page.locator('#form [name="alsoCat"]').inputValue(), 'Gas');
     assert.equal(await page.locator('#form [name="alsoCat"]').isVisible(), true);
-    await page.selectOption('#form [name="group"]', 'Fixed'); assert.equal(await page.locator('#form [name="alsoCat"]').isVisible(), false);
+    await page.selectOption('#form [name="group"]', 'Fixed'); assert.equal(await page.locator('#form [name="alsoCat"]').isVisible(), true, 'v85: every bill can show under a second category');
   });
   await step('no page errors', async () => { assert.deepEqual(errs, []); });
   await ctx.close();
