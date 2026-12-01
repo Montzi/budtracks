@@ -2,6 +2,10 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v87
+- Every transaction to decide has Transfer and Deposit, so you say what it was.
+- Foreign exchange fees go to Fees by themselves. Merge adds a fee to the purchase that caused it.
+
 ## v86
 - A new plan adds its checkout payment to Transactions as Pending. Uncheck the box to skip it. The bank line matches it when it arrives.
 - Plans can be added from a screenshot, from the camera icon on the Plans tab.

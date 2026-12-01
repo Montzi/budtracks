@@ -5601,7 +5601,11 @@ async function alertsTest(btn) {
   if (btn) btn.disabled = false;
 }
 const AUTO_KINDS = ['plan', 'bill', 'income'];
-const SYNCSRC = ['sync', 'history', 'shot'];  // 'shot': a bank line linked to an entry added from a screenshot
+const SYNCSRC = ['sync', 'history', 'shot'];
+// A card's foreign transaction or currency exchange fee. These go to Fees on their own, and can be merged into the purchase.
+const FXRX = /\b(foreign|intl|international|exchange|currency|conversion|fx|cross[- ]?border)\b.*\bfee\b|\bfee\b.*\b(foreign|exchange|currency|conversion|fx)\b|\bforeign (tran|trans|transaction|txn)\b/i;
+const isFxFee = t => !!t && t.amount > 0 && FXRX.test(String(t.desc || '') + ' ' + String(t.rawDesc || ''));
+const feesCat = () => { if (!allCats().includes('Fees')) state.categories.push('Fees'); return 'Fees'; };  // 'shot': a bank line linked to an entry added from a screenshot
 function dropHistory(id) { state.bank.history = state.bank.history.filter(h => h.id !== id); }
 function addHistory(t) { dropHistory(t.id); state.bank.history.push(t); }
 // Moves the automatic-from date. Earlier rows already listed move into the review inbox; unreviewed inbox rows before it move to the list.
@@ -5679,6 +5683,7 @@ async function bankSync(o) {
     absorbChange(state, () => autoLinkShots(state, [...byId.values()]).forEach(id => { byId.delete(id); applied++; autoIds.push(id); }), 'Bank sync');
     const batch = BT.classifyBatch(state, [...byId.values()], TODAY);
     absorbChange(state, () => batch.forEach(s => {
+      if (isFxFee(s.txn) && applyOne(s, { kind: 'spend', category: feesCat() }, true)) { applied++; autoIds.push(s.txn.id); return; }
       if (s.confidence === 'high' && s.pick && AUTO_KINDS.includes(s.kind) && applyOne(s, {}, true)) { applied++; autoIds.push(s.txn.id); return; }
       inbox.push(s);
     }), 'Bank sync');
@@ -5975,6 +5980,9 @@ function revertSeen(id) {
       if (others.length && typeof cur === 'number') i.perCycle[r.payDate] = BT.round2(cur + r.amount); // r.amount is negative (money in)
       else if (r.prev === null || r.prev === undefined) delete i.perCycle[r.payDate]; else i.perCycle[r.payDate] = r.prev;
     }
+  } else if (r.res === 'merge') {
+    const sp = state.spends.find(x => x.id === r.spendId);
+    if (sp) { sp.amount = BT.round2(sp.amount - r.amount); sp.fees = BT.round2((sp.fees || 0) - r.amount); if (!sp.fees) delete sp.fees; }
   } else if (r.res === 'spend' || r.res === 'manual') {
     state.spends = state.spends.filter(x => x.id !== r.spendId);
     Object.keys(state.marks).concat(Object.keys(state.occ)).forEach(k => { if (k.startsWith('x:' + r.spendId)) { delete state.marks[k]; delete state.occ[k]; } });
@@ -6501,6 +6509,7 @@ function txStatus(t) {
     if (r.res === 'income') return { k: 'income', f: 'accepted', label: 'Paycheck', r };
     if (r.res === 'transfer') return { k: 'transfer', f: 'accepted', label: r.savings ? 'Savings' : 'Transfer', r };
     if (r.res === 'skip') return { k: 'ignored', f: 'ignored', label: 'Skipped', r };
+    if (r.res === 'merge') return { k: 'merged', f: 'accepted', label: 'Merged', r };
   }
   return { k: 'none', f: 'ignored', label: 'Not counted' };
 }
@@ -6553,15 +6562,18 @@ function txPanel(t, st) {
   const b = (a, l, p) => `<button class="btn sm${p ? ' primary' : ''}" data-action="${a}" data-id="${id}">${l}</button>`;
   let acts = '', note = '';
   const mp = isPlanLine(t) ? b('tx-mplan', 'Match with plan', 1) : ''; // Klarna, Afterpay, PayPal lines lead with their plan
-  // A likely transfer gets a one-tap Transfer; money in gets Deposit, which adds it as income or as cash you had.
-  const xfer = !money && s && (s.kind === 'transfer' || s.p2p) && ['review', 'none', 'ignored'].includes(k) ? b('tx-xfer', 'Transfer', 1) : '';
-  const dep = money && ['review', 'none', 'ignored'].includes(k) ? b('tx-dep', 'Deposit', 1) : '';
-  if (k === 'spend') acts = b('tx-cats', 'Category') + b('tx-match', 'Match') + b('tx-edit', 'Edit') + b('tx-undo', 'Undo');
+  // Every line still to decide offers Transfer and Deposit, so you say what it was. A likely transfer leads with Transfer, money in with Deposit.
+  const open = ['review', 'none', 'ignored'].includes(k), likelyX = !money && s && (s.kind === 'transfer' || s.p2p);
+  const xfer = open ? b('tx-xfer', 'Transfer', likelyX) : '', dep = open ? b('tx-dep', 'Deposit', money) : '';
+  // A card's foreign exchange fee can be merged into the purchase that caused it.
+  const mrg = isFxFee(t) || (k === 'spend' && st.r && /^Fees\b/.test(String(st.label || '').replace('Accepted · ', ''))) ? b('tx-merge', 'Merge', isFxFee(t) && k === 'spend') : '';
+  if (k === 'spend') acts = mrg + b('tx-cats', 'Category') + b('tx-match', 'Match') + b('tx-edit', 'Edit') + b('tx-undo', 'Undo');
+  else if (k === 'merged') { acts = b('tx-undo', 'Undo'); note = esc(st.r.what || ''); }
   else if (k === 'dupe') { acts = b('tx-undo', 'Undo'); note = esc(dupeNote(t, st.r)); }
   else if (k === 'match' || k === 'income' || k === 'transfer') { acts = ((k === 'match' || k === 'transfer') && !money ? b('tx-match', 'Match') : '') + b('tx-undo', 'Undo'); note = esc(st.r.what || ''); }
-  else if (k === 'ignored') acts = (money ? dep + b('tx-in', 'Accept') : xfer + mp + b('tx-cats', 'Accept', !mp && !xfer) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-undo', 'Undo');
-  else if (k === 'none') acts = money ? dep + b('tx-in', 'Accept') : xfer + mp + b('tx-cats', 'Accept', !mp && !xfer) + b('tx-match', 'Match') + b('tx-edit', 'Edit');
-  else acts = (money ? dep + b('tx-in', 'Accept') : xfer + mp + b('tx-cats', 'Accept', !mp && !xfer) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-ignore', 'Skip');
+  else if (k === 'ignored') acts = (money ? dep + xfer + b('tx-in', 'Accept') : xfer + dep + mp + b('tx-cats', 'Accept', !mp && !likelyX) + b('tx-match', 'Match') + b('tx-edit', 'Edit') + mrg) + b('tx-undo', 'Undo');
+  else if (k === 'none') acts = money ? dep + xfer + b('tx-in', 'Accept') : xfer + dep + mp + b('tx-cats', 'Accept', !mp && !likelyX) + b('tx-match', 'Match') + b('tx-edit', 'Edit') + mrg;
+  else acts = (money ? dep + xfer + b('tx-in', 'Accept') : xfer + dep + mp + b('tx-cats', 'Accept', !mp && !likelyX) + b('tx-match', 'Match') + b('tx-edit', 'Edit') + mrg) + b('tx-ignore', 'Skip');
   if (svOk(t, st, s) && !(k === 'transfer' && st.r && st.r.sv) && k !== 'dupe') acts += b('tx-sv', 'To savings');
   acts += b('tx-name', 'Rename') + b('tx-note', noteOfTxn(t) ? 'Edit note' : 'Add note');
   const sm = k === 'review' || k === 'none' ? shotSuggest(t) : null;
@@ -6645,6 +6657,32 @@ function txRequeue(t, from) {
   BT.classifyBatch(state, [t], TODAY).forEach(n => state.bank.inbox.push(n));
 }
 // Applies one decision to one transaction through the same applyOne the review list uses.
+// Merge: an exchange fee joins the purchase that caused it. The purchase's spending grows by the fee; the fee line counts no more.
+// Purchases you accepted from 10 days before the fee to 2 days after, same card first. Undo on the fee line splits them again.
+function mergeCands(t) {
+  return Object.values(state.bank.txns || {}).filter(x => x && x.id !== t.id && x.amount > 0 && !isFxFee(x) && x.date >= BT.addDays(t.date, -10) && x.date <= BT.addDays(t.date, 2))
+    .map(x => ({ x, st: txStatus(x) })).filter(o => o.st.k === 'spend' && !o.st.shot && o.st.r && state.spends.some(z => z.id === o.st.r.spendId))
+    .map(o => Object.assign(o, { same: txBankKey(o.x) === txBankKey(t), dd: Math.abs(BT.diffDays(o.x.date, t.date)) }))
+    .sort((a, b) => (b.same - a.same) || (a.dd - b.dd) || (b.x.amount - a.x.amount));
+}
+function mergeSheet(id) {
+  const t = txnOf(id); if (!t) return;
+  const l = mergeCands(t);
+  openSheet(`<div class="sheet-h"><div><h3>Merge ${fmt(t.amount)} fee</h3><p class="lede">${esc(cleanMerchant(t))} · ${md(t.date)}. Pick the purchase that caused it. Its spending grows by the fee, and the fee line no longer counts on its own.</p></div><button class="icon-btn" data-action="close" aria-label="Close">${ICON.close}</button></div>
+    ${l.length ? `<div class="pk-grp">${l.map(o => `<button type="button" class="bm pk-opt" data-action="tx-merge-do" data-id="${esc(id)}" data-into="${esc(o.x.id)}"><span class="pk-r1"><b>${esc(cleanMerchant(o.x))}</b><span class="amt">${fmt(o.x.amount)}</span></span><span class="pk-r2">${md(o.x.date)} · ${esc(acctDots(o.x) || 'Bank')} · ${esc(o.st.label.replace('Accepted · ', ''))}</span><span class="pk-r3">${o.same ? '<span class="pk-h">Same card</span>' : ''}${o.dd ? `<span class="pk-h">${plural(o.dd, 'day')} apart</span>` : '<span class="pk-h">Same day</span>'}</span></button>`).join('')}</div>`
+      : '<p class="note">No accepted purchase from the 10 days before this fee. Accept the purchase first, then merge.</p>'}`);
+}
+function mergeDo(id, into) {
+  const t = txnOf(id), p = txnOf(into); if (!t || !p) return;
+  const pr = state.bank.seen[into], sp = pr && state.spends.find(z => z.id === pr.spendId); if (!sp) { toast('Accept that purchase first'); return; }
+  absorbChange(state, () => {
+    if (state.bank.seen[id]) revertSeen(id);
+    txPull(id);
+    sp.amount = BT.round2(sp.amount + t.amount); sp.fees = BT.round2((sp.fees || 0) + t.amount);
+    state.bank.seen[id] = { res: 'merge', kind: 'ignore', into, spendId: sp.id, amount: t.amount, what: 'Merged into ' + cleanMerchant(p) + ' · ' + md(p.date), date: t.date, desc: t.desc, at: new Date().toISOString(), src: 'sync', auto: false, txn: t };
+  }, 'Bank sync');
+  closeSheet(); TXUI.open = null; commit('Fee merged into ' + cleanMerchant(p) + ' · now ' + fmt(sp.amount));
+}
 // Deposit: money that came in. As income it opens the income form filled in, then counts this line toward it.
 // As cash you had (an ATM deposit), it comes off In cash and the line counts as a transfer, not income.
 let DEPOSIT_TX = '';
@@ -7007,6 +7045,7 @@ function txAct(act, a) {
     case 'tx-refund': txDo(id, { kind: 'transfer' }); break;
     case 'tx-xfer': { if (txStatus(txnOf(id) || {}).k === 'ignored') absorbChange(state, () => revertSeen(id), 'Bank sync'); txDo(id, { kind: 'transfer' }); break; }
     case 'tx-dep': depositSheet(id); break;
+    case 'tx-merge': mergeSheet(id); break;
     case 'tx-sv': {
       const t = txnOf(id); if (!t || !t.amount) break;
       if (state.bank.seen[id]) absorbChange(state, () => revertSeen(id), 'Bank sync');
@@ -7182,6 +7221,7 @@ document.addEventListener('click', async e => {
       txDo(id, { kind: 'transfer' }, 'Cash deposit · In cash is ' + fmt(cashAmt())); break; }
     case 'dep-xfer': { const id = a.dataset.id; closeSheet(); if (txStatus(txnOf(id) || {}).k === 'ignored') absorbChange(state, () => revertSeen(id), 'Bank sync'); txDo(id, { kind: 'transfer' }); break; }
     case 'cash-edit': cashSheet(); break;
+    case 'tx-merge-do': mergeDo(a.dataset.id, a.dataset.into); break;
     case 'tx-auto-ok': state.bank.lastAuto = []; TXUI.filter = 'matched'; commit('Thanks for checking'); break;
     case 'sch-ok': { const k = a.dataset.key; (state.occ[k] || (state.occ[k] = {})).ok = true; commit('Confirmed'); break; }
     case 'spent-list': heroListSheet('spent', a.dataset.r); break;
@@ -7306,7 +7346,7 @@ document.addEventListener('click', async e => {
     case 'shot-add': scanAdd(); break;
     case 'shot-cancel': SCANUI = scanFresh(); closeSheet(); break;
     case 'ix-open': case 'ix-accept': case 'ix-change': case 'ix-pick': case 'ix-cat': case 'ix-cats': case 'ix-new': case 'ix-match': case 'ix-edit': case 'ix-skip': case 'ix-all': case 'ix-undo': inboxAct(act, a); break;
-    case 'tx-name': case 'tx-name-save': case 'tx-name-reset': case 'tx-note': case 'tx-note-save': case 'tx-review': case 'tx-filter': case 'tx-more': case 'tx-open': case 'tx-back': case 'tx-cats': case 'tx-in': case 'tx-cat': case 'tx-sugg': case 'tx-match': case 'tx-edit': case 'tx-ignore': case 'tx-undo': case 'tx-refund': case 'tx-paycheck': case 'tx-sv': case 'tx-mplan': case 'tx-xfer': case 'tx-dep': {
+    case 'tx-name': case 'tx-name-save': case 'tx-name-reset': case 'tx-note': case 'tx-note-save': case 'tx-review': case 'tx-filter': case 'tx-more': case 'tx-open': case 'tx-back': case 'tx-cats': case 'tx-in': case 'tx-cat': case 'tx-sugg': case 'tx-match': case 'tx-edit': case 'tx-ignore': case 'tx-undo': case 'tx-refund': case 'tx-paycheck': case 'tx-sv': case 'tx-mplan': case 'tx-xfer': case 'tx-dep': case 'tx-merge': {
       // The row you work in stays where it is on screen, and its options stay in view. tx-open and the list filters handle their own place.
       const keep = ['tx-open', 'tx-filter', 'tx-review', 'tx-more'].includes(act) ? null : rowKeeper(a);
       txAct(act, a); if (keep) keep(); break;

@@ -3,7 +3,7 @@
 Working rules for anyone (or any Claude session) changing this repo. Keep this file current after every release.
 
 ## Status (2026-11-26)
-- Live release: `budtracks-v86` on https://montzi.github.io/budtracks/
+- Live release: `budtracks-v87` on https://montzi.github.io/budtracks/
 - Worker `budtracks-worker` live on Cloudflare, Plaid **production**.
 - AI: Claude Haiku 5.5 default, Gemini 3.8 Flash optional. Both keys work.
 - Nothing pending.
@@ -87,7 +87,8 @@ Aim: a small change ships in 5 to 8 minutes. The user checks it on the phone and
 - Categories: `BT.UTIL_CATS` sit under the Bills & Utilities group. cats-v6 (`BT.migrateCats6`) renames Phone & Internet to Phone and moves Utilities there from Home. `BT.renameCat(o, from, to)` renames a category or group everywhere: lists, `catParents`, items and `alsoCat`, rules, inbox, icons, legend state. Category manager names are buttons, action `cat-rename`, form `#catrename`. `catFixed` keeps Other and Subscriptions.
 - New plan's checkout payment: plan form field `firstTx`, checked by default, new plans only. On save it sets `occ['p:<id>:<paid>'].firstTx` (or `noTx`) and is not stored on the plan. `BT.planFirstPay` turns it into a payment that `schedPays` shows as Pending and `matchPlanPayments` matches.
 - Plans from screenshots: Plans header button `plan-scan` opens the scan sheet with `SCANUI.mode = 'plan'`; `/scan` gets `mode: 'plan'` and the Worker returns `plans` (`PlanScanSchema`, `cleanPlanScan`). `planScanReview` lists them; `shot-plan-add` opens the plan form with `planFromScan(p)` as prefill.
-- Transfer and Deposit: `tx-xfer` accepts a likely transfer (suggestion `transfer` or p2p) as a transfer. Money-in lines get `tx-dep`, `depositSheet`: Income (`depositIncome` opens the income form with `DEPOSIT_TX`, then links the line), Cash I had (`dep-cash` takes it off In cash, transfer), Transfer or refund.
+- Transfer and Deposit: every line still to decide (review, none, ignored) shows `tx-xfer` and `tx-dep`; a likely transfer leads with Transfer, money in with Deposit. `tx-xfer` records a transfer. `depositSheet`: Income (`depositIncome` opens the income form with `DEPOSIT_TX`, then links the line), Cash I had (`dep-cash` takes it off In cash, transfer), Transfer or refund.
+- Exchange fees: `isFxFee(t)` (`FXRX`) lines are accepted into Fees during sync and join `bank.lastAuto`. `tx-merge` opens `mergeSheet` with `mergeCands` (accepted purchases 10 days before to 2 after, same card first); `mergeDo` adds the fee to that purchase's spend (`sp.fees`) and records the fee line as `res: 'merge'`, status Merged. `revertSeen` takes the fee back off.
 - In cash: `state.cash = { amount, savings }`. `cashIn()` adds to `bankTotal()` and the hero unless savings; savings cash joins `bankSavings()`. `cashHTML` in the In account sheet, `cashSheet` form `#cashform`, action `cash-edit`.
 - Range control: `.tx-rg1` one button on phones, `.seg` in landscape. Tests click `[data-action="tx-range"][data-r="month"]:visible`.
 - iPhone Duo side tabs: `railCheck()` reads `#railprobe`'s env(safe-area-inset-left/right). Portrait with 24 px or more reserved sets `html.rail`. The Tabs setting in Appearance is `budtrack.rail` in localStorage: auto, side or bottom, per phone. Tests fake the column by padding `#railprobe`. The column ends with `.tab-set`, a Settings button shown only there, action `go-settings`. Icons are bottom-aligned, 50 px with 25 px glyphs, 2 px apart, inside a rounded pill on `.tabs-in`. `SETLIT` lights `.tab-set` instead of Income after a Settings tap; a tap on any tab clears it. `.tab-add` is a circled + glyph, 26 px, 1.7 stroke, in a 52 px frosted circle with the pill's background, border and shadow, 12 px above the pill, action `add` type `extra`.
