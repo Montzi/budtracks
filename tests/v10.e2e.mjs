@@ -8,8 +8,8 @@ import { pw, SHOTS, BASE, iso, addD, step, finish, prep } from './lib.mjs';
 const pickView = async (page, v) => { await page.click('#periodBtn'); await page.click('#periodMenu [data-view="' + v + '"]'); };
 
 const TODAY = iso(new Date()), PAY = addD(TODAY, -2), dayOf = n => +addD(TODAY, n).slice(8);
-// On the last day of a month Nike's 3 of 4, due tomorrow, falls in next month: Month mode cannot show it.
-const EOM = addD(TODAY, 1).slice(5, 7) !== TODAY.slice(5, 7);
+// Month mode shows the month the pay cycle starts in (PAY). Near a month's end Nike's 3 of 4, due tomorrow, falls in the next month.
+const EOM = addD(TODAY, 1).slice(5, 7) !== PAY.slice(5, 7);
 const num = t => +String(t).replace(/[^0-9.\-]/g, '');
 const acct = { id: 'a1', name: 'Checking', last4: '6429', institution: 'Santander', type: 'depository' };
 const tx = (id, amount, desc) => ({ id, date: TODAY, desc, rawDesc: desc, amount, account: acct, status: 'posted', pendingOf: null, counterparty: null, providerCategory: null });

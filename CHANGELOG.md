@@ -2,6 +2,12 @@
 
 Versions match `VERSION` in `sw.js`. Newest first.
 
+## v86
+- A new plan adds its checkout payment to Transactions as Pending. Uncheck the box to skip it. The bank line matches it when it arrives.
+- Plans can be added from a screenshot, from the camera icon on the Plans tab.
+- Likely transfers have a Transfer button. Money in has Deposit: add it as income, as cash you had, or as a transfer.
+- In account has In cash. Cash counts in your total, unless you report it as savings.
+
 ## v85
 - New group Bills & Utilities: Utilities, Electricity, Water, Home Gas, Internet, Home Internet and Phone. Phone & Internet is now Phone.
 - Any bill can also show under another category, marked From its own group, counted once in totals.

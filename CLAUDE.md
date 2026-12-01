@@ -3,7 +3,7 @@
 Working rules for anyone (or any Claude session) changing this repo. Keep this file current after every release.
 
 ## Status (2026-11-26)
-- Live release: `budtracks-v85` on https://montzi.github.io/budtracks/
+- Live release: `budtracks-v86` on https://montzi.github.io/budtracks/
 - Worker `budtracks-worker` live on Cloudflare, Plaid **production**.
 - AI: Claude Haiku 5.5 default, Gemini 3.8 Flash optional. Both keys work.
 - Nothing pending.
@@ -85,6 +85,10 @@ Aim: a small change ships in 5 to 8 minutes. The user checks it on the phone and
 - `planRescue()` runs once (`settings.planRescue`) on open: Skipped plan provider lines that fit one plan's payment within 5 days are matched and added to `bank.lastAuto`, with a Review toast.
 - A bill under a second category: any bill's `alsoCat` (form field Also show under). `subLinks(items)` lists them with `src` = the bill's own chart group; `legendHTML(groups, total, links)` adds them to the target group's shown sum as `From <src>` rows, and groups with only links as `.lg-only`. Slices, percentages and the chart total use only `g.value`, so the money counts once. `catDetail` adds them to the category's total and lists them.
 - Categories: `BT.UTIL_CATS` sit under the Bills & Utilities group. cats-v6 (`BT.migrateCats6`) renames Phone & Internet to Phone and moves Utilities there from Home. `BT.renameCat(o, from, to)` renames a category or group everywhere: lists, `catParents`, items and `alsoCat`, rules, inbox, icons, legend state. Category manager names are buttons, action `cat-rename`, form `#catrename`. `catFixed` keeps Other and Subscriptions.
+- New plan's checkout payment: plan form field `firstTx`, checked by default, new plans only. On save it sets `occ['p:<id>:<paid>'].firstTx` (or `noTx`) and is not stored on the plan. `BT.planFirstPay` turns it into a payment that `schedPays` shows as Pending and `matchPlanPayments` matches.
+- Plans from screenshots: Plans header button `plan-scan` opens the scan sheet with `SCANUI.mode = 'plan'`; `/scan` gets `mode: 'plan'` and the Worker returns `plans` (`PlanScanSchema`, `cleanPlanScan`). `planScanReview` lists them; `shot-plan-add` opens the plan form with `planFromScan(p)` as prefill.
+- Transfer and Deposit: `tx-xfer` accepts a likely transfer (suggestion `transfer` or p2p) as a transfer. Money-in lines get `tx-dep`, `depositSheet`: Income (`depositIncome` opens the income form with `DEPOSIT_TX`, then links the line), Cash I had (`dep-cash` takes it off In cash, transfer), Transfer or refund.
+- In cash: `state.cash = { amount, savings }`. `cashIn()` adds to `bankTotal()` and the hero unless savings; savings cash joins `bankSavings()`. `cashHTML` in the In account sheet, `cashSheet` form `#cashform`, action `cash-edit`.
 - Range control: `.tx-rg1` one button on phones, `.seg` in landscape. Tests click `[data-action="tx-range"][data-r="month"]:visible`.
 - iPhone Duo side tabs: `railCheck()` reads `#railprobe`'s env(safe-area-inset-left/right). Portrait with 24 px or more reserved sets `html.rail`. The Tabs setting in Appearance is `budtrack.rail` in localStorage: auto, side or bottom, per phone. Tests fake the column by padding `#railprobe`. The column ends with `.tab-set`, a Settings button shown only there, action `go-settings`. Icons are bottom-aligned, 50 px with 25 px glyphs, 2 px apart, inside a rounded pill on `.tabs-in`. `SETLIT` lights `.tab-set` instead of Income after a Settings tap; a tap on any tab clears it. `.tab-add` is a circled + glyph, 26 px, 1.7 stroke, in a 52 px frosted circle with the pill's background, border and shadow, 12 px above the pill, action `add` type `extra`.
 - Side column pin: `railPin()` runs on scroll. If iOS lets `.tabs` scroll away, it measures the real top and translates it back. `tests/v69.e2e.mjs` fakes the bug with `position: absolute`.
@@ -110,6 +114,6 @@ Aim: a small change ships in 5 to 8 minutes. The user checks it on the phone and
 - Tests run offline: `prep(page)` aborts every request outside localhost, `worker.test` and `cdn.plaid.com`. GitHub's open network let logo services stall page loads.
 - iOS can report safe-area insets after launch with no resize event. `railCheck` runs from a ResizeObserver on `#railprobe i` sized by the insets, on load, pageshow, visibilitychange and timed retries. Never rely on one check at startup.
 - Updates: GitHub Pages caches the page for 10 minutes and iOS often resumes the app instead of reopening it. `sw.js` fetches the page with `cache: 'no-cache'`; the page calls `reg.update()` on visibilitychange and reloads once on `controllerchange` unless a sheet or chat is open. `scripts/check-update.mjs` checks this with a real service worker.
-- Date-relative fixtures break on the last day of a month: a payment due tomorrow falls in next month. `tests/v10.e2e.mjs` checks `EOM`.
+- Date-relative fixtures break on the last day of a month: a payment due tomorrow falls in next month. `tests/v10.e2e.mjs` checks `EOM`: tomorrow's month against the month the cycle starts in.
 - Plaid Trial caps at 10 bank logins and removing one does not free a slot.
 - Teller shut down its API; Plaid replaced it.

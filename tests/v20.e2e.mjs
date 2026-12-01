@@ -54,9 +54,9 @@ const planOf = async (page, id) => (await getState(page)).plans.find(p => p.id =
 for (const [w, h] of [[390, 844], [669, 951], [951, 669]]) {
   const { page, errs, ctx } = await newPage(w, h);
   const tag = `${w}x${h}`;
-  await step(`${tag}: Plans header has only the + icon, which opens Log purchase`, async () => {
+  await step(`${tag}: Plans header has the screenshot icon and the + icon, which opens Log purchase`, async () => {
     const head = page.locator('.card-h', { has: page.locator('h2', { hasText: 'Active plans' }) });
-    assert.equal(await head.locator('button').count(), 1);
+    assert.equal(await head.locator('button').count(), 2); assert.equal(await head.locator('[data-action="plan-scan"]').count(), 1); // v86: plans from a screenshot
     assert.equal(await head.locator('button:has-text("Import bank CSV"), button:has-text("Log purchase")').count(), 0);
     const plus = head.locator('button[aria-label="Log a purchase"]');
     assert.equal(await plus.count(), 1);

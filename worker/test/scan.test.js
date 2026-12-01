@@ -1,7 +1,7 @@
 // POST /scan: screenshots -> transactions through Claude Haiku 5.5, with an injected fetch standing in for the Messages API.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { cleanScan } from '../src/index.js';
+import worker, { cleanScan, cleanPlanScan } from '../src/index.js';
 
 const ORIGIN = 'https://montzi.github.io';
 const kv = () => { const m = new Map(), ttl = new Map(); return { m, ttl,
@@ -197,4 +197,24 @@ test('scan: a receipt photo returns one purchase with source and items_summary; 
   assert.ok(props.source && props.transactions.items.properties.items_summary);
   assert.match(b.system, /receipt/i); assert.match(b.system, /final total/);
   assert.equal(cleanScan({ transactions: [] }, DAY).source, 'other');
+});
+
+test('scan mode plan: reads a pay-later plan with its own schema and prompt; logs no merchant', async () => {
+  const PLAN = { plans: [{ provider: 'Klarna', merchant: 'SECRETMERCHANT Shoes', payment_amount: 27.649, total_payments: 4, payments_made: 1, frequency: 'biweekly', last_paid_date: '2026-11-20', next_due_date: '2026-12-04', purchase_total: 110.6 }] };
+  const api = fakeApi(() => ({ status: 200, json: reply(JSON.stringify(PLAN)) }));
+  const { env, key } = await paired({ ANTHROPIC_FETCH: api });
+  let r, j; const out = await logs(async () => { r = await call(env, { ...ok(), mode: 'plan' }, { key }); j = await r.json(); });
+  assert.equal(r.status, 200, JSON.stringify(j));
+  assert.deepEqual(j.plans[0], { provider: 'Klarna', merchant: 'SECRETMERCHANT Shoes', amount: 27.65, total: 4, paid: 1, freq: 'biweekly', lastDate: '2026-11-20', nextDate: '2026-12-04', purchaseTotal: 110.6 });
+  assert.equal(j.transactions, undefined);
+  const b = api.calls[0].body; assert.ok(b.output_config.format.schema.properties.plans); assert.match(b.system, /pay later/i);
+  assert.equal(/SECRETMERCHANT/.test(out), false);
+});
+
+test('cleanPlanScan: drops bad rows, clamps counts, keeps real dates only', () => {
+  const o = cleanPlanScan({ plans: [
+    { provider: 'Zip', merchant: 'Store', payment_amount: 10, total_payments: 40, payments_made: 99, frequency: 'unknown', last_paid_date: 'soon', next_due_date: null, purchase_total: null },
+    { provider: 'Klarna', merchant: '', payment_amount: 5, total_payments: 4, payments_made: 0, frequency: 'monthly', last_paid_date: null, next_due_date: null, purchase_total: null },
+    { provider: 'PayPal', merchant: 'X', payment_amount: -3, total_payments: 4, payments_made: 0, frequency: 'monthly', last_paid_date: null, next_due_date: null, purchase_total: null }] }, DAY);
+  assert.deepEqual(o.plans, [{ provider: 'Other', merchant: 'Store', amount: 10, total: 24, paid: 24, freq: 'biweekly', lastDate: null, nextDate: null, purchaseTotal: null }]);
 });

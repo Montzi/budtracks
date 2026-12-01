@@ -1168,6 +1168,15 @@ html.rail .bud.float { bottom: calc(20px + env(safe-area-inset-bottom)); }
 .cso-t { display: grid; gap: 2px; }
 .cso-after { font-size: 13px; }
 .form .fld[hidden] { display: none; }
+.dep-opts { display: grid; gap: 10px; margin-top: 8px; }
+.dep-o { display: grid; justify-items: start; gap: 3px; padding: 14px 16px; text-align: left; height: auto; }
+.dep-o b { font-size: 16px; } .dep-o span { font-size: 13.5px; color: var(--ink-3); font-weight: 400; line-height: 1.35; white-space: normal; }
+.bal-cash .bx-sh { display: flex; align-items: center; gap: 8px; }
+.cash-ico { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--surface-2); color: var(--ok, #3ccf8a); }
+.cash-ico svg { width: 17px; height: 17px; }
+.bal-cash .bal-acc li { display: flex; align-items: center; gap: 10px; }
+.bal-cash .bal-acc .main { flex: 1; }
+.plan-shot svg { width: 20px; height: 20px; }
 .cn-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .from-sub { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-3); white-space: nowrap; }
 .lg-note { margin: 10px 0 0; font-size: 12px; }
@@ -1881,12 +1890,19 @@ const BT = (() => {
     return m ? m.slice(0, 40) : planProvider(d) + ' purchase';
   }
   // Expected plan payments that look like this bank line: same amount to the cent, due within `win` days.
+  // The payment made when a plan was added (flagged firstTx): it waits for its bank line like a scheduled one.
+  function planFirstPay(st, p) {
+    if (!p || !(p.paid >= 1)) return [];
+    const key = 'p:' + p.id + ':' + p.paid, o = (st.occ || {})[key];
+    if (!o || !o.firstTx) return [];
+    return [{ n: p.paid, date: p.lastDate, key, amount: planAmt(p, p.paid), paid: true, first: true }];
+  }
   function matchPlanPayments(st, txn, today, win) {
     win = win == null ? 3 : win;
     const out = [], occ = st.occ || {};
     (st.plans || []).forEach(p => {
       if (p.endDate) return;
-      planSchedule(st, p, today).forEach(s => {
+      planFirstPay(st, p).concat(planSchedule(st, p, today)).forEach(s => {
         const o = occ[s.key];
         if (o && (o.txn || o.skip)) return;
         if (Math.abs(s.amount - txn.amount) > 0.004) return;
@@ -2446,7 +2462,7 @@ const BT = (() => {
     return prev;
   }
 
-  return { CAT_TREE, DEFAULT_PARENT, UTIL_CATS, parentNames, parentOf, catUsed, migrateCats5, migrateCats6, renameCat, ownNameTransfer, pairScore, pairDist, pickCandidates, pickSections, passPairs, passApp, passLine, linkPaidOcc, groupPaychecks, paycheckParts, learnPayer, payerMatch, keyMatch, PAYROLL_RX, matchBills, matchIncome, isAnchor, guessCategory, strongCategory, merchantKey, cleanDesc, shotSim, shotCands, shotMatch, shotLinks, shotDupe, classifyTxn, classifyBatch, likelyPaid, likelyPaidAll, likelyScore, txnTaken, linkedTxnIds, nameSim, learnRule, payDates, PLAN_RX, parseBankCSV, matchPlanPayments, linkPayment, unlinkPayment, newPlanFromTxn, planMerchant, planProvider, unallocLeft, accountBalance, savingsBalance, savingsMove, savedIn, skippedIn, rollup, chartSlot, paidOf, parse, iso, addDays, addMonths, diffDays, periodRange, monthlyDates, stepDates, planSchedule, planStatus, planDates, postponeBlock, postponeDates, postponePlan, undoPostpone, postponeWarnings, occurrences, incomeIn, payAsk, payAmount, prevPay, summary, anchor, paycheck, GROUPS, round2 };
+  return { planFirstPay, CAT_TREE, DEFAULT_PARENT, UTIL_CATS, parentNames, parentOf, catUsed, migrateCats5, migrateCats6, renameCat, ownNameTransfer, pairScore, pairDist, pickCandidates, pickSections, passPairs, passApp, passLine, linkPaidOcc, groupPaychecks, paycheckParts, learnPayer, payerMatch, keyMatch, PAYROLL_RX, matchBills, matchIncome, isAnchor, guessCategory, strongCategory, merchantKey, cleanDesc, shotSim, shotCands, shotMatch, shotLinks, shotDupe, classifyTxn, classifyBatch, likelyPaid, likelyPaidAll, likelyScore, txnTaken, linkedTxnIds, nameSim, learnRule, payDates, PLAN_RX, parseBankCSV, matchPlanPayments, linkPayment, unlinkPayment, newPlanFromTxn, planMerchant, planProvider, unallocLeft, accountBalance, savingsBalance, savingsMove, savedIn, skippedIn, rollup, chartSlot, paidOf, parse, iso, addDays, addMonths, diffDays, periodRange, monthlyDates, stepDates, planSchedule, planStatus, planDates, postponeBlock, postponeDates, postponePlan, undoPostpone, postponeWarnings, occurrences, incomeIn, payAsk, payAmount, prevPay, summary, anchor, paycheck, GROUPS, round2 };
 })();
 
 
@@ -2814,6 +2830,7 @@ function normalize(s) {
   ['income', 'bills', 'perPeriod', 'plans', 'cards', 'categories', 'spends', 'unalloc'].forEach(k => { if (!Array.isArray(o[k])) o[k] = clone(SEED[k]); });
   if (!o.marks || typeof o.marks !== 'object') o.marks = {};
   if (!o.occ || typeof o.occ !== 'object') o.occ = {};
+  if (!o.cash || typeof o.cash !== 'object') o.cash = { amount: 0, savings: false };
   if (!Array.isArray(o.billCats)) o.billCats = ['Housing', 'Utilities', 'Transportation', 'Insurance', 'Phone & Internet', 'Loans', 'Taxes', 'Entertainment', 'Software', 'Other'];
   if (!o.icons || typeof o.icons !== 'object') o.icons = {};
   // Your own service logos: key -> small PNG data URL. Anything else is dropped.
@@ -3250,7 +3267,7 @@ function viewOverview() {
   const nextKey = (dated.find(x => !x.paid && x.date >= TODAY) || {}).key;
   // Bank money out in this period that isn't recorded yet still counts as spent (shown as "to review").
   const { unrev, spentAll, remain } = heroNums(r, s);
-  const bt = bankTotal(), acct = bt !== null ? bt : BT.accountBalance(state, TODAY);
+  const bt = bankTotal(), acct = bt !== null ? bt : BT.round2(BT.accountBalance(state, TODAY) + cashIn());
   const uaOpen = state.unalloc.filter(u => BT.unallocLeft(state, u) > 0.004);
   const uaTotal = BT.round2(uaOpen.reduce((a, u) => a + BT.unallocLeft(state, u), 0)), uaFirst = uaOpen[0];
   const big = n => { const a = Math.abs(n), d = Math.floor(a), c = String(Math.round((a - d) * 100)).padStart(2, '0'); return `${n < 0 ? '−' : ''}<small>$</small>${d.toLocaleString('en-US')}<small>.${c}</small>`; };
@@ -3503,7 +3520,7 @@ function viewPlans() {
     ${planCycleCard()}
     <div class="prov">${prov}</div>
     <div class="grid-2"><div class="stack">
-      <section class="card"><header class="card-h"><h2>Active plans</h2><button type="button" class="plus-btn" data-action="add" data-type="plan" aria-label="Log a purchase">${ICON.plus}</button></header>
+      <section class="card"><header class="card-h"><h2>Active plans</h2><div class="sh-btns"><button type="button" class="icon-btn plan-shot" data-action="plan-scan" aria-label="Add a plan from a screenshot">${ICON.shot}</button><button type="button" class="plus-btn" data-action="add" data-type="plan" aria-label="Log a purchase">${ICON.plus}</button></div></header>
         ${active.length ? active.map(card).join('') : '<div class="empty">No active plans. Log a Klarna, Afterpay or PayPal purchase to auto-schedule its payments.</div>'}
         ${done.length ? `<details class="done"><summary>Completed (${done.length})</summary>${done.map(card).join('')}</details>` : ''}
       </section>
@@ -4262,7 +4279,7 @@ const SPECS = {
   bill: { title: 'Bill', fields: [F('name', 'Name', 'text'), F('amount', 'Amount', 'money', { half: 1 }), F('day', 'Due day of month', 'day', { half: 1 }), F('group', 'Section', 'select', { opts: [{ v: 'Fixed', t: 'Fixed' }, { v: 'Subscriptions', t: 'Subscriptions' }, { v: 'Apple Subscriptions', t: 'Subscriptions › Apple' }, { v: 'Other bills', t: 'Other bills' }] }), F('category', 'Category', 'select', { half: 1, optsFn: () => [{ v: '', t: 'None' }, ...state.billCats] }), F('alsoCat', 'Also show under', 'select', { grouped: 1, lead: 'Nowhere else', opt: 1, half: 1 }), F('via', 'Paid via', 'via', { opt: 1 }), F('note', 'Note', 'text', { opt: 1 }), F('active', 'Active (uncheck to pause)', 'check')] },
   spend: { title: 'Budget', fields: [F('name', 'Name', 'text'), F('amount', 'Budget each pay cycle (0 = not set)', 'money', { half: 1 }), F('category', 'Category', 'select', { half: 1, optsFn: () => [{ v: '', t: 'None' }, ...state.categories, ...state.billCats.filter(c => !state.categories.includes(c))] }), F('via', 'Paid via', 'via', { opt: 1 })] },
   income: { title: 'Income', fields: [F('name', 'Name', 'text'), F('amount', 'Usual amount', 'money', { half: 1 }), F('freq', 'How often', 'select', { half: 1, opts: Object.entries(FREQ).map(([v, t]) => ({ v, t })) }), F('date', 'A paycheck date (last or next)', 'date')] },
-  plan: { title: 'Pay plan', fields: [F('provider', 'Service', 'select', { opts: PROVIDERS }), F('merchant', 'What you bought', 'text'), F('amount', 'Payment amount', 'money', { half: 1 }), F('freq', 'Payment schedule', 'select', { half: 1, opts: ['weekly', 'biweekly', 'monthly'].map(v => ({ v, t: FREQ[v] })) }), F('lastDate', 'Date of last payment made', 'date'), F('paid', 'Payments made', 'int', { half: 1, min: 0 }), F('total', 'Total payments', 'int', { half: 1, min: 1 }), F('category', 'Category', 'select', { grouped: 1, lead: 'Pick a category', optsFn: () => [] }), F('via', 'Paid via', 'via', { opt: 1 }), F('autopay', 'Autopay (count past due dates as paid)', 'check')] },
+  plan: { title: 'Pay plan', fields: [F('provider', 'Service', 'select', { opts: PROVIDERS }), F('merchant', 'What you bought', 'text'), F('amount', 'Payment amount', 'money', { half: 1 }), F('freq', 'Payment schedule', 'select', { half: 1, opts: ['weekly', 'biweekly', 'monthly'].map(v => ({ v, t: FREQ[v] })) }), F('lastDate', 'Date of last payment made', 'date'), F('paid', 'Payments made', 'int', { half: 1, min: 0 }), F('total', 'Total payments', 'int', { half: 1, min: 1 }), F('category', 'Category', 'select', { grouped: 1, lead: 'Pick a category', optsFn: () => [] }), F('via', 'Paid via', 'via', { opt: 1 }), F('autopay', 'Autopay (count past due dates as paid)', 'check'), F('firstTx', 'Add the last payment made to Transactions, pending until the bank line arrives', 'check')] },
   extra: { title: 'Spending', fields: [F('category', 'Category', 'select', { grouped: 1, optsFn: () => [], half: 1 }), F('newcat', 'Or new category', 'text', { opt: 1, half: 1, noStore: 1 }), F('note', 'Note (optional)', 'text', { opt: 1, noEm: 1, half: 1 }), F('desc', 'What was it', 'text', { opt: 1 }), F('amount', 'Amount', 'money', { half: 1 }), F('date', 'Date', 'date', { half: 1 }), F('via', 'Paid via', 'via', { opt: 1 }), F('from', 'Part of unallocated spending', 'unalloc', { editOnly: 1 }), F('recurring', 'Recurring: add it every month on this day', 'check', { newOnly: 1 })] },
   card: { title: 'Credit card', fields: [F('name', 'Card name', 'text'), F('balance', 'Balance', 'money', { half: 1 }), F('limit', 'Credit limit', 'money', { half: 1, opt: 1 }), F('minPayment', 'Minimum payment', 'money', { half: 1 }), F('day', 'Due day of month', 'day', { half: 1 })] }
 };
@@ -4270,7 +4287,7 @@ const DEFAULTS = {
   bill: g => ({ name: '', amount: '', day: '', group: g || 'Fixed', category: '', via: '', note: '', active: true }),
   spend: () => ({ name: '', amount: '', category: '' }),
   income: () => ({ name: 'Paycheck', amount: '', freq: 'biweekly', date: TODAY }),
-  plan: () => ({ provider: 'Klarna', merchant: '', amount: '', freq: 'biweekly', lastDate: TODAY, paid: 1, total: 4, category: '', autopay: true }),
+  plan: () => ({ provider: 'Klarna', merchant: '', amount: '', freq: 'biweekly', lastDate: TODAY, paid: 1, total: 4, category: '', autopay: true, firstTx: true }),
   card: () => ({ name: '', balance: '', limit: '', minPayment: '', day: '' }),
   extra: () => ({ category: 'Groceries', newcat: '', desc: '', amount: '', date: TODAY, via: '', note: '', recurring: false })
 };
@@ -4310,6 +4327,8 @@ function openForm(type, id, extra) {
   if (!item) return;
   const isNew = !id, inbox = type === 'extra' && extra && extra.inbox ? extra.inbox : '', hist = type === 'extra' && extra && extra.history ? extra.history : '', txf = type === 'extra' && extra && extra.tx ? extra.tx : '';
   if ((inbox || hist || txf) && extra.prefill) Object.assign(item, extra.prefill);
+  if ((type === 'plan' || type === 'income') && isNew && extra && extra.prefill) Object.assign(item, extra.prefill);
+  if (type !== 'income') DEPOSIT_TX = '';
   if (type === 'extra' && item.note === 'Bank sync') item.note = '';
   EDIT_AMT = item.amount || 0;
   openSheet(`<div class="sheet-h"><div><h3>${isNew ? (type === 'plan' ? 'Log a purchase' : 'Add ' + spec.title.toLowerCase()) : 'Edit ' + spec.title.toLowerCase()}</h3>
@@ -4325,7 +4344,7 @@ function openForm(type, id, extra) {
       <div class="actions">${isNew ? '' : '<button type="button" class="btn danger" data-action="delete">Delete</button>'}${type === 'extra' && !isNew && !item.bank && !inbox && !hist && !txf ? (item.billKey ? `<button type="button" class="btn" data-action="sp-unmatch" data-id="${esc(id)}">Unmatch ${esc(item.billName || 'bill')}</button>` : `<button type="button" class="btn" data-action="sp-match" data-id="${esc(id)}">Match to a bill</button>`) : ''}
         <div class="r"><button type="button" class="btn" data-action="${inbox ? 'ix-open' : hist ? 'hx-open' : 'close'}">Cancel</button><button type="submit" class="btn primary">${isNew ? (type === 'plan' ? 'Save and choose category' : 'Add') : 'Save'}</button></div></div>
     </form>`);
-  if (type === 'plan') { const f = $('#form'); f.addEventListener('input', planPreview); planPreview(); }
+  if (type === 'plan') { const f = $('#form'); f.addEventListener('input', planPreview); planPreview(); if (!isNew && f.elements.firstTx) f.elements.firstTx.closest('label').hidden = true; }
   if (!isNew && AMT_KEY[type] && !inbox && !hist && !txf && pastOccs(type, item.id).length) {
     const f = $('#form'), ak = AMT_KEY[type], el = f.elements[ak], first = item[ak];
     if (el) {
@@ -4443,6 +4462,7 @@ function saveForm(form) {
   const list = state[listOf(type)];
   if (id) {
     const it = findItem(type, id);
+    if (type === 'plan') delete o.firstTx; // only for new plans
     if (type === 'plan' && it.dates && ['amount', 'freq', 'lastDate', 'paid', 'total'].some(k => o[k] !== it[k])) { delete it.dates; delete it.amounts; delete it.purchased; delete it.postponed; }
     const was = it.from || '';
     const ak = AMT_KEY[type];
@@ -4469,9 +4489,20 @@ function saveForm(form) {
   delete o.recurring;
   const item = Object.assign({ id: uid(type[0]) }, o);
   if (type === 'extra') { chime(); if (!form.dataset.inbox && !form.dataset.history && !form.dataset.tx) item.mine = true; } // mine: added with +, listed under Added by you
-  if (type === 'plan') item.created = TODAY;
+  if (type === 'plan') {
+    item.created = TODAY;
+    // The payment already made (usually the first, at checkout) shows in Transactions as Pending; the bank line matches it later.
+    // Unchecked: it stays off Transactions. Either way the plan counts it as paid.
+    const ft = item.firstTx; delete item.firstTx;
+    if (item.paid >= 1) { const k = 'p:' + item.id + ':' + item.paid; state.occ[k] = Object.assign({}, state.occ[k], ft ? { firstTx: true } : { noTx: true }); }
+  }
   if (type === 'income' && item.freq !== 'once') { item.askFrom = item.date; item.perCycle = item.amount ? { [item.date]: item.amount } : {}; }
   list.push(item);
+  if (type === 'income' && DEPOSIT_TX) { // a Deposit from Transactions: this bank line is that income
+    const did = DEPOSIT_TX, t = txnOf(did); DEPOSIT_TX = '';
+    const c = t && BT.matchIncome(state, t).find(x => String(x.key || '').includes(item.id)) || (t && BT.matchIncome(state, t)[0]);
+    if (c) { closeSheet(); txDo(did, { kind: 'income', pick: c }, 'Deposit added to Income'); return; }
+  }
   if (type === 'plan' && !item.category) { commit(); openCategory(item.id, true); }
   else if (type === 'plan') { closeSheet(); commit('Added ' + item.merchant + ' · ' + item.category); }
   else { closeSheet(); commit('Added ' + (item.name || item.desc || item.category)); }
@@ -4661,8 +4692,8 @@ const bankAccts = () => bankHas() ? state.bank.balances.items.flatMap(it => it.a
 const svAcctIds = () => new Set(bankAccts().filter(([, a]) => isSvAcct(a)).map(([, a]) => a.id));
 // Sum of the savings accounts' balances, or null when no savings account is connected.
 function bankSavings() {
-  const l = bankAccts().filter(([, a]) => isSvAcct(a) && balOf(a) !== null);
-  return l.length ? BT.round2(l.reduce((s, [, a]) => s + balOf(a), 0)) : null;
+  const l = bankAccts().filter(([, a]) => isSvAcct(a) && balOf(a) !== null), cs = state.cash && state.cash.savings ? cashAmt() : 0;
+  return l.length || cs ? BT.round2(l.reduce((s, [, a]) => s + balOf(a), 0) + cs) : null;
 }
 // Savings shown in the app: the bank's savings accounts when connected, else the savings ledger. On when either has something.
 const svBal = () => { const b = bankSavings(); return b !== null ? b : BT.savingsBalance(state); };
@@ -4675,9 +4706,12 @@ function setSvAcct(id, on) {
   state.bank.savingsAccts = m;
 }
 // Sum of the counted accounts (checking by default; savings accounts never), or null when the bank number should not be used.
+// In cash: money on hand you enter yourself. Counted in In account, unless you report it as savings.
+const cashAmt = () => BT.round2(Math.max(0, Number(state.cash && state.cash.amount) || 0));
+const cashIn = () => state.cash && state.cash.savings ? 0 : cashAmt();
 function bankTotal() {
   if (state.bank.useBankBalance === false || !bankHas()) return null;
-  let sum = 0;
+  let sum = cashIn();
   state.bank.balances.items.forEach(it => it.accounts.forEach(a => { if (countedAcct(a) && balOf(a) !== null) sum += balOf(a); }));
   return BT.round2(sum);
 }
@@ -4722,10 +4756,32 @@ function balanceSheet() {
   bankSheet(`<div class="sheet-h"><div><h3>In account</h3><div class="bal-total"><b>${hm(total)}</b><span>${bankCountedBanks()} ${bankCountedBanks() === 1 ? 'bank' : 'banks'} · counted accounts</span></div><p class="lede">Live from your banks. Updated ${esc(clockTime(bal.at))}. Banks may take a little while to show new activity.</p></div>
     <div class="sh-btns"><button type="button" class="icon-btn${busy ? ' spinning' : ''}" data-action="bal-refresh" aria-label="Refresh balances"${busy ? ' disabled aria-busy="true"' : ''}>${ICON.refresh}</button><button class="icon-btn" data-action="close" aria-label="Close">${ICON.close}</button></div></div>
     ${multi ? `<div class="bal-tools"><button type="button" class="linkbtn" data-action="bal-edit" aria-pressed="${edit}">${edit ? 'Done' : 'Edit order'}</button></div>` : ''}
-    <div class="bal-banks" id="balbanks">${rows}</div>${svHTML}${owedHTML}
+    <div class="bal-banks" id="balbanks">${rows}</div>${cashHTML()}${svHTML}${owedHTML}
     <div class="actions"><button type="button" class="btn" data-action="bal-hand">Set balance by hand</button><button type="button" class="btn" data-action="sv-add">Add to savings</button><div class="r">${syncBtnHTML('Sync now', 'class="btn primary" data-action="bal-sync"')}</div></div>`);
   BALUI.open = true;
 }
+function cashHTML() {
+  const c = cashAmt(), sv = !!(state.cash && state.cash.savings);
+  return `<div class="bal-bank bal-cash"><div class="bx-hd"><div class="bx-sh"><span class="cash-ico" aria-hidden="true">${iconSVG('cash')}</span><span>In cash</span></div></div>
+    <ul class="bal-acc"><li><div class="main"><div class="nm">${c ? hm(c) : 'Nothing yet'}</div><div class="sub">${c ? (sv ? 'Reported as savings · not in total' : 'Counted in your total') : 'Money on hand that no bank shows'}</div></div>
+    <button type="button" class="btn sm" data-action="cash-edit">${c ? 'Edit' : 'Add cash'}</button></li></ul></div>`;
+}
+function cashSheet() {
+  const c = cashAmt(), sv = !!(state.cash && state.cash.savings);
+  openSheet(`<div class="sheet-h"><div><h3>In cash</h3><p class="lede">Money on hand. It counts in In account unless you report it as savings.</p></div><button class="icon-btn" data-action="close" aria-label="Close">${ICON.close}</button></div>
+    <form class="form" id="cashform" novalidate><label class="fld" for="f-cash"><span>Amount</span><input id="f-cash" name="amount" type="text" inputmode="decimal" autocomplete="off" value="${c ? c.toFixed(2) : ''}" placeholder="0.00"></label>
+    <label class="check"><input type="checkbox" name="savings"${sv ? ' checked' : ''}><span>Report as savings</span></label>
+    <div class="form-err" id="ferr" role="alert"></div><div class="actions"><div class="r"><button type="button" class="btn" data-action="close">Cancel</button><button type="submit" class="btn primary">Save</button></div></div></form>`);
+}
+document.addEventListener('submit', e => {
+  if (!e.target || e.target.id !== 'cashform') return;
+  e.preventDefault();
+  const v = String(e.target.elements.amount.value || '').replace(/[$,\s]/g, ''), n = v === '' ? 0 : Number(v);
+  if (!Number.isFinite(n) || n < 0) { $('#ferr').textContent = 'Type an amount, like 40 or 40.00.'; return; }
+  state.cash = { amount: BT.round2(n), savings: !!e.target.elements.savings.checked };
+  closeSheet(); commit(n ? 'In cash: ' + fmt(n) + (state.cash.savings ? ' as savings' : '') : 'In cash cleared');
+  if (bankTotal() !== null) balanceSheet();
+});
 // Refresh icon: ask Plaid for real-time balances (POST /balances/refresh) and always say what happened.
 // When the plan has no real-time balances the Worker sends Plaid's cached ones and the reason, and the toast says so.
 // An older bank service without /balances/refresh: sync as before.
@@ -6023,14 +6079,15 @@ function shotAct(act, a) {
 /* ---------- Add from screenshot: paste or pick bank-app screenshots, Claude reads them (through the Worker), review, add ---------- */
 // The images live only in memory until they are sent, and are dropped right after; nothing about them is saved.
 const SHOT_MAX = 4, SHOT_EDGE = 1568, SHOT_Q = 0.82;
-const scanFresh = () => ({ open: '', imgs: [], busy: false, err: '', res: null, rows: [] });
+const scanFresh = () => ({ open: '', imgs: [], busy: false, err: '', res: null, rows: [], mode: '', plans: [] });
 let SCANUI = scanFresh();
 const localToday = () => BT.iso(new Date());
-function openScan() { SCANUI.imgs.forEach(x => { try { URL.revokeObjectURL(x.url); } catch (e) {} }); SCANUI = scanFresh(); scanSheet(); }
+function openScan(mode) { SCANUI.imgs.forEach(x => { try { URL.revokeObjectURL(x.url); } catch (e) {} }); SCANUI = scanFresh(); SCANUI.mode = mode === 'plan' ? 'plan' : ''; scanSheet(); }
 function scanSheet() {
   SCANUI.open = 'pick';
   const n = SCANUI.imgs.length, ready = bankReady();
-  bankSheet(`<div class="sheet-h"><div><h3>Add from photo or screenshot</h3><p class="lede">A screenshot of your bank app, or a photo of a receipt, becomes spending you can add now. When the bank's own copy arrives, it links to it instead of counting twice.</p></div>${closeBtn}</div>
+  const pm = SCANUI.mode === 'plan';
+  bankSheet(`<div class="sheet-h"><div><h3>${pm ? 'Add a plan from a screenshot' : 'Add from photo or screenshot'}</h3><p class="lede">${pm ? 'A screenshot of the plan in Klarna, Afterpay or PayPal, or its email, fills in the plan for you.' : "A screenshot of your bank app, or a photo of a receipt, becomes spending you can add now. When the bank's own copy arrives, it links to it instead of counting twice."}</p></div>${closeBtn}</div>
     <div class="shot-zone${n ? ' has' : ''}" id="shotzone">
       <div class="shot-paste" id="shotpaste" contenteditable="true" inputmode="none" role="textbox" aria-label="Paste screenshots here" spellcheck="false" tabindex="0"></div>
       <div class="shot-in" aria-hidden="true">${ICON.shot}<b>Drop screenshots here</b><span id="shothint">Or use a button below · up to ${SHOT_MAX}</span></div>
@@ -6119,14 +6176,33 @@ async function scanRead() {
     const images = [];
     for (const x of SCANUI.imgs) images.push({ media_type: 'image/jpeg', data: await shrinkShot(x.file) });
     let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
-    r = await bankFetch('/scan', { method: 'POST', body: { images, today: localToday(), tz }, timeout: 95000 });
+    r = await bankFetch('/scan', { method: 'POST', body: Object.assign({ images, today: localToday(), tz }, SCANUI.mode === 'plan' ? { mode: 'plan' } : {}), timeout: 95000 });
   } catch (e) { SCANUI.busy = false; SCANUI.err = e && e.message === 'unreadable' ? "That picture couldn't be opened. Try another screenshot." : scanErr(e || {}); if (SCANUI.open === 'pick' && !$('#sheet').hidden) scanSheet(); return; }
   SCANUI.imgs.forEach(x => { try { URL.revokeObjectURL(x.url); } catch (e) {} });
   SCANUI.imgs = []; SCANUI.busy = false;
   if (SCANUI.open !== 'pick') return;   // closed meanwhile
+  if (SCANUI.mode === 'plan') { SCANUI.plans = Array.isArray(r && r.plans) ? r.plans : []; planScanReview(); return; }
   SCANUI.res = { bank: r && typeof r.bank === 'string' ? r.bank : '', source: r && r.source === 'receipt' ? 'receipt' : '' };
   SCANUI.rows = shotRows(Array.isArray(r && r.transactions) ? r.transactions : []);
   scanReview();
+}
+// Plans read from a screenshot: one card each. "Add this plan" opens the plan form filled in, to check and save.
+function planFromScan(p) {
+  const per = { weekly: 7, biweekly: 14 }[p.freq], back = d => per ? BT.addDays(d, -per) : BT.addMonths(d, -1);
+  const paid = Math.max(0, Math.min(p.total || 4, p.paid || 0));
+  let last = p.lastDate || (p.nextDate ? back(p.nextDate) : TODAY);
+  if (!paid && p.nextDate) last = back(p.nextDate);
+  return { provider: PROVIDERS.includes(p.provider) ? p.provider : 'Other', merchant: String(p.merchant || '').slice(0, 60), amount: p.amount, freq: ['weekly', 'biweekly', 'monthly'].includes(p.freq) ? p.freq : 'biweekly',
+    lastDate: last, paid, total: p.total || 4, firstTx: paid >= 1 };
+}
+function planScanReview() {
+  SCANUI.open = 'review';
+  const l = SCANUI.plans;
+  bankSheet(`<div class="sheet-h"><div><h3>${l.length ? (l.length === 1 ? 'Plan found' : l.length + ' plans found') : 'No plan found'}</h3><p class="lede">${l.length ? 'Check the details, then add it.' : 'Try a screenshot that shows the store, the payment amount and the schedule.'}</p></div>
+    <button class="icon-btn" data-action="shot-cancel" aria-label="Close">${ICON.close}</button></div>
+    <ul class="rows sp-plans">${l.map((p, i) => `<li class="row"><div class="main"><div class="nm">${esc(p.merchant)}</div><div class="sub">${esc(p.provider)} · ${fmt(p.amount)} × ${p.total} · ${p.paid} paid${p.nextDate ? ' · next ' + md(p.nextDate) : ''}</div></div>
+      <button type="button" class="btn sm primary" data-action="shot-plan-add" data-i="${i}">Add this plan</button></li>`).join('')}</ul>
+    <div class="actions"><button type="button" class="btn" data-action="shot-plan-again">Another screenshot</button><div class="r"><button type="button" class="btn" data-action="shot-cancel">Done</button></div></div>`);
 }
 const SHOT_ON = ['purchase', 'payment', 'fee', 'other'];
 const SHOT_KIND = { transfer: 'Transfer', deposit: 'Deposit', refund: 'Refund', fee: 'Fee', payment: 'Payment' };
@@ -6477,12 +6553,15 @@ function txPanel(t, st) {
   const b = (a, l, p) => `<button class="btn sm${p ? ' primary' : ''}" data-action="${a}" data-id="${id}">${l}</button>`;
   let acts = '', note = '';
   const mp = isPlanLine(t) ? b('tx-mplan', 'Match with plan', 1) : ''; // Klarna, Afterpay, PayPal lines lead with their plan
+  // A likely transfer gets a one-tap Transfer; money in gets Deposit, which adds it as income or as cash you had.
+  const xfer = !money && s && (s.kind === 'transfer' || s.p2p) && ['review', 'none', 'ignored'].includes(k) ? b('tx-xfer', 'Transfer', 1) : '';
+  const dep = money && ['review', 'none', 'ignored'].includes(k) ? b('tx-dep', 'Deposit', 1) : '';
   if (k === 'spend') acts = b('tx-cats', 'Category') + b('tx-match', 'Match') + b('tx-edit', 'Edit') + b('tx-undo', 'Undo');
   else if (k === 'dupe') { acts = b('tx-undo', 'Undo'); note = esc(dupeNote(t, st.r)); }
   else if (k === 'match' || k === 'income' || k === 'transfer') { acts = ((k === 'match' || k === 'transfer') && !money ? b('tx-match', 'Match') : '') + b('tx-undo', 'Undo'); note = esc(st.r.what || ''); }
-  else if (k === 'ignored') acts = (money ? b('tx-in', 'Accept', 1) : mp + b('tx-cats', 'Accept', !mp) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-undo', 'Undo');
-  else if (k === 'none') acts = money ? b('tx-in', 'Accept', 1) : mp + b('tx-cats', 'Accept', !mp) + b('tx-match', 'Match') + b('tx-edit', 'Edit');
-  else acts = (money ? b('tx-in', 'Accept', 1) : mp + b('tx-cats', 'Accept', !mp) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-ignore', 'Skip');
+  else if (k === 'ignored') acts = (money ? dep + b('tx-in', 'Accept') : xfer + mp + b('tx-cats', 'Accept', !mp && !xfer) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-undo', 'Undo');
+  else if (k === 'none') acts = money ? dep + b('tx-in', 'Accept') : xfer + mp + b('tx-cats', 'Accept', !mp && !xfer) + b('tx-match', 'Match') + b('tx-edit', 'Edit');
+  else acts = (money ? dep + b('tx-in', 'Accept') : xfer + mp + b('tx-cats', 'Accept', !mp && !xfer) + b('tx-match', 'Match') + b('tx-edit', 'Edit')) + b('tx-ignore', 'Skip');
   if (svOk(t, st, s) && !(k === 'transfer' && st.r && st.r.sv) && k !== 'dupe') acts += b('tx-sv', 'To savings');
   acts += b('tx-name', 'Rename') + b('tx-note', noteOfTxn(t) ? 'Edit note' : 'Add note');
   const sm = k === 'review' || k === 'none' ? shotSuggest(t) : null;
@@ -6516,8 +6595,11 @@ function autoHeadHTML(n) {
 // They wait here as Pending until you confirm them or the bank line arrives and is matched. Confirmed ones stay, without the label.
 function schedPays() {
   const occ = state.occ || {}, q = TXUI.q.trim().toLowerCase(), mine = new Set((state.spends || []).filter(x => x && x.billKey).map(x => x.billKey));
-  return BT.occurrences(state, { start: BT.addDays(TODAY, -45), end: BT.addDays(TODAY, 1), view: state.settings.view }, TODAY)
-    .filter(x => ['bill', 'card', 'plan'].includes(x.kind) && x.paid && x.date <= TODAY && !(occ[x.key] && occ[x.key].txn) && !mine.has(x.key) && (!q || [x.name, x.category, kindText(x), x.amount.toFixed(2), fmt(x.amount)].join(' ').toLowerCase().includes(q)));
+  // A new plan's payment at checkout is not a scheduled payment, so it is added here while it waits for its bank line.
+  const first = (state.plans || []).flatMap(p => BT.planFirstPay(state, p).map(f => ({ key: f.key, kind: 'plan', ref: p.id, name: p.merchant, note: p.provider + ' · ' + f.n + ' of ' + p.total,
+    category: p.category || 'Uncategorized', via: p.via || '', amount: f.amount, date: f.date, provider: p.provider, paid: true })));
+  return first.concat(BT.occurrences(state, { start: BT.addDays(TODAY, -45), end: BT.addDays(TODAY, 1), view: state.settings.view }, TODAY))
+    .filter(x => ['bill', 'card', 'plan'].includes(x.kind) && x.paid && x.date <= TODAY && !(occ[x.key] && (occ[x.key].txn || occ[x.key].noTx)) && !mine.has(x.key) && (!q || [x.name, x.category, kindText(x), x.amount.toFixed(2), fmt(x.amount)].join(' ').toLowerCase().includes(q)));
 }
 function schedRow(x) {
   OCC.set(x.key, x); const ok = state.occ[x.key] && state.occ[x.key].ok;
@@ -6563,6 +6645,24 @@ function txRequeue(t, from) {
   BT.classifyBatch(state, [t], TODAY).forEach(n => state.bank.inbox.push(n));
 }
 // Applies one decision to one transaction through the same applyOne the review list uses.
+// Deposit: money that came in. As income it opens the income form filled in, then counts this line toward it.
+// As cash you had (an ATM deposit), it comes off In cash and the line counts as a transfer, not income.
+let DEPOSIT_TX = '';
+function depositSheet(id) {
+  const t = txnOf(id); if (!t) return;
+  const amt = Math.abs(t.amount), cash = cashAmt();
+  openSheet(`<div class="sheet-h"><div><h3>Deposit · ${fmt(amt)}</h3><p class="lede">${esc(cleanMerchant(t))} · ${md(t.date)}</p></div><button class="icon-btn" data-action="close" aria-label="Close">${ICON.close}</button></div>
+    <div class="dep-opts">
+      <button type="button" class="btn dep-o" data-action="dep-income" data-id="${esc(id)}"><b>Income</b><span>A paycheck, a gift, money someone paid you. Adds it to Income.</span></button>
+      <button type="button" class="btn dep-o" data-action="dep-cash" data-id="${esc(id)}"><b>Cash I had</b><span>${cash > 0 ? `Takes it off In cash, now ${fmt(cash)}.` : 'An ATM deposit of cash on hand.'} Not counted as income.</span></button>
+      <button type="button" class="btn dep-o" data-action="dep-xfer" data-id="${esc(id)}"><b>Transfer or refund</b><span>From another account of yours, or money back. Not counted.</span></button>
+    </div>`);
+}
+function depositIncome(id) {
+  const t = txnOf(id); if (!t) return;
+  DEPOSIT_TX = id;
+  openForm('income', null, { prefill: { name: cleanMerchant(t) || 'Deposit', amount: Math.abs(t.amount), freq: 'once', date: t.date } });
+}
 // Once, on the first open of v83: Klarna, Afterpay and PayPal lines marked Skipped that fit exactly one plan's payment
 // (same amount, within 5 days) are matched to it. They join the "matched for you" list so the user can check or undo them.
 function planRescue() {
@@ -6905,6 +7005,8 @@ function txAct(act, a) {
     case 'tx-ignore': txDo(id, { kind: 'ignore' }); break;
     case 'tx-undo': txUndo(id); break;
     case 'tx-refund': txDo(id, { kind: 'transfer' }); break;
+    case 'tx-xfer': { if (txStatus(txnOf(id) || {}).k === 'ignored') absorbChange(state, () => revertSeen(id), 'Bank sync'); txDo(id, { kind: 'transfer' }); break; }
+    case 'tx-dep': depositSheet(id); break;
     case 'tx-sv': {
       const t = txnOf(id); if (!t || !t.amount) break;
       if (state.bank.seen[id]) absorbChange(state, () => revertSeen(id), 'Bank sync');
@@ -7073,6 +7175,13 @@ document.addEventListener('click', async e => {
     case 'sound': state.settings.sound = state.settings.sound === false; commit(state.settings.sound ? 'Sound on' : 'Sound off'); if (state.settings.sound) chime(); break;
     case 'occ': openOcc(a.dataset.key); break;
     case 'tx-auto': toast.pin = null; toastDone(); $('#bud').classList.remove('on'); TXUI.filter = 'auto'; TXUI.open = null; TXUI.q = ''; TXUI.bank = ''; if (currentTab() !== 'transactions') location.hash = '#transactions'; else render(); scrollTo(0, 0); break;
+    case 'dep-income': depositIncome(a.dataset.id); break;
+    case 'dep-cash': { const id = a.dataset.id, t = txnOf(id); if (!t) break; const amt = Math.abs(t.amount);
+      state.cash = Object.assign({ savings: false }, state.cash, { amount: BT.round2(Math.max(0, cashAmt() - amt)) }); closeSheet();
+      if (txStatus(t).k === 'ignored') absorbChange(state, () => revertSeen(id), 'Bank sync');
+      txDo(id, { kind: 'transfer' }, 'Cash deposit · In cash is ' + fmt(cashAmt())); break; }
+    case 'dep-xfer': { const id = a.dataset.id; closeSheet(); if (txStatus(txnOf(id) || {}).k === 'ignored') absorbChange(state, () => revertSeen(id), 'Bank sync'); txDo(id, { kind: 'transfer' }); break; }
+    case 'cash-edit': cashSheet(); break;
     case 'tx-auto-ok': state.bank.lastAuto = []; TXUI.filter = 'matched'; commit('Thanks for checking'); break;
     case 'sch-ok': { const k = a.dataset.key; (state.occ[k] || (state.occ[k] = {})).ok = true; commit('Confirmed'); break; }
     case 'spent-list': heroListSheet('spent', a.dataset.r); break;
@@ -7187,6 +7296,9 @@ document.addEventListener('click', async e => {
     case 'shot-link': case 'shot-no': shotAct(act, a); break;
     case 'shot-open': openScan(); break;
     case 'shot-pick': { const f = $('#shotfile'); if (f) f.click(); break; }
+    case 'shot-plan-add': { const p = SCANUI.plans[+a.dataset.i]; if (p) openForm('plan', null, { prefill: planFromScan(p) }); break; }
+    case 'shot-plan-again': openScan('plan'); break;
+    case 'plan-scan': openScan('plan'); break;
     case 'shot-paste': shotPasteBtn(); break;
     case 'shot-rm': SCANUI.imgs.splice(+a.dataset.i, 1); scanSheet(); break;
     case 'shot-read': scanRead(); break;
@@ -7194,7 +7306,7 @@ document.addEventListener('click', async e => {
     case 'shot-add': scanAdd(); break;
     case 'shot-cancel': SCANUI = scanFresh(); closeSheet(); break;
     case 'ix-open': case 'ix-accept': case 'ix-change': case 'ix-pick': case 'ix-cat': case 'ix-cats': case 'ix-new': case 'ix-match': case 'ix-edit': case 'ix-skip': case 'ix-all': case 'ix-undo': inboxAct(act, a); break;
-    case 'tx-name': case 'tx-name-save': case 'tx-name-reset': case 'tx-note': case 'tx-note-save': case 'tx-review': case 'tx-filter': case 'tx-more': case 'tx-open': case 'tx-back': case 'tx-cats': case 'tx-in': case 'tx-cat': case 'tx-sugg': case 'tx-match': case 'tx-edit': case 'tx-ignore': case 'tx-undo': case 'tx-refund': case 'tx-paycheck': case 'tx-sv': case 'tx-mplan': {
+    case 'tx-name': case 'tx-name-save': case 'tx-name-reset': case 'tx-note': case 'tx-note-save': case 'tx-review': case 'tx-filter': case 'tx-more': case 'tx-open': case 'tx-back': case 'tx-cats': case 'tx-in': case 'tx-cat': case 'tx-sugg': case 'tx-match': case 'tx-edit': case 'tx-ignore': case 'tx-undo': case 'tx-refund': case 'tx-paycheck': case 'tx-sv': case 'tx-mplan': case 'tx-xfer': case 'tx-dep': {
       // The row you work in stays where it is on screen, and its options stay in view. tx-open and the list filters handle their own place.
       const keep = ['tx-open', 'tx-filter', 'tx-review', 'tx-more'].includes(act) ? null : rowKeeper(a);
       txAct(act, a); if (keep) keep(); break;
